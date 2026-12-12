@@ -105,7 +105,9 @@ def generate(tts, asr, kind, text, expected, dest, scratch):
     for attempt in range(5):
         chunks = []
         for part in tts.generate(text=text, voice="Serena", instruct=STYLES[kind],
-                                 lang_code="chinese", verbose=False):
+                                 lang_code="chinese", verbose=False,
+                                 # 模型偶尔停不下来，读到允许的最长时间就截住。
+                                 max_tokens=int(12.5 * (1.2 * len(text) + 1.5)) + 8):
             chunks.append(np.array(part.audio).reshape(-1))
             rate = part.sample_rate
         if not chunks or sum(map(len, chunks)) > rate * (1.2 * len(text) + 1.5):
@@ -167,6 +169,10 @@ def main():
             dest = folder / "audio" / kind / (name + ".mp3")
             if not dest.exists():
                 todo.append((kind, *items[name], dest))
+    # 以前没录成的排在最后，先把没试过的录完。
+    path = HERE / "failed.json"
+    failed = json.loads(path.read_text()) if path.exists() else {}
+    todo.sort(key=lambda job: str(job[3].relative_to(ROOT)) in failed)
     print(f"{args.shard} 待生成 {len(todo)} 条", flush=True)
     if not todo:
         return
