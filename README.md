@@ -50,9 +50,9 @@ uv pip install --target tools/voice/.deps pypinyin==0.55.0
 
 默认读取正式字库，输出到 `public/audio/word/` 和 `public/audio/exp/`。可用 `--shard 1/4` 到 `--shard 4/4` 分片。用 `--sample --limit 5` 处理样本前五个词和前五条解释，输出到 `tests/fixtures/audio/`。默认跳过已存在的文件，`--only-missing` 在应用条数限制前先排除已有文件。单字词不另配词语音。
 
-词语文件名含原词和带调拼音。解释文件名含字、音节键和解释原文的 UTF-8 FNV-1a 64 位哈希。改词、改词音或改解释只需补新文件，旧文件不会被新文字引用。命名见 `src/data/keys.ts`。构建和开发服务启动时扫描实际 MP3 生成 `public/data/audio.json`，没有录音就不显示喇叭。
+词语文件名含原词和带调拼音。解释文件名含字、音节键和解释原文的 UTF-8 FNV-1a 64 位哈希。改词、改词音或改解释只需补新文件，旧文件不会被新文字引用。命名见 `src/data/keys.ts`。构建和开发服务启动时扫描实际 MP3 生成 `public/data/audio.json`，没有录音就不显示喇叭，手机的词语按钮也不放喇叭，把宽度留给拼音。
 
-本机 Qwen3-TTS CustomVoice 用 Serena 配音，剪静音、统一响度后输出单声道 24 kHz、32 kbps MP3。Qwen3-ASR 听写成品，词语按逐字拼音核对，接受轻声、一和不的变调、同音字和多音字的合法读音。听写文本不能直接验证实际声调。解释去标点后按字比较，相似度至少 90%。每条最多试五次，每 50 条在 `tools/voice/.work/` 保存进度，失败记录见 `tools/voice/failed.json`。
+本机 Qwen3-TTS CustomVoice 用 Serena 配音，剪静音、统一响度后输出单声道 24 kHz、32 kbps MP3。Qwen3-ASR 听写成品，词语按逐字拼音核对，接受轻声、一和不的变调、同音字和多音字的合法读音。听写文本不能直接验证实际声调。解释按读音比较，相似度至少 90%。每条最多试五次，每 50 条在 `tools/voice/.work/` 保存进度，录音超过正常时长或听写夹着字母的也重录。失败记录见 `tools/voice/failed.json`，个别始终录不准的词加 `--join`，用单字录音按变调拼成（沿用 audio-cmn 的许可）。
 
 ## 识别文件与离线
 
