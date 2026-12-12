@@ -6,9 +6,45 @@
     <meta name="theme-color" content="#eef5f3" />
     <link rel="icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <title></title>
+    <title>{{title}}</title>
+    <link rel="preload" as="fetch" crossorigin href="./data/dict.json" />
+    <link rel="preload" as="fetch" crossorigin href="./data/audio.json" />
+    <link rel="preload" as="fetch" crossorigin href="./fonts/wen.woff2" type="font/woff2" />
+    <link rel="preload" as="fetch" crossorigin href="./fonts/andika.woff2" type="font/woff2" />
+    <style>
+      /* app-css */
+    </style>
+    <script>
+      window.interacted = false
+      for (const type of ['pointerdown', 'keydown', 'click'])
+        addEventListener(
+          type,
+          () => {
+            window.interacted = true
+          },
+          { capture: true, once: true },
+        )
+      // 字体和数据只取一次。首装时同一份响应也交给离线缓存。
+      window.preloads = new Map()
+      for (const link of document.querySelectorAll('link[rel=preload]')) {
+        const response = fetch(link.href)
+          .then((r) => (r.ok ? r : null))
+          .catch(() => null)
+        window.preloads.set(link.href, response)
+        if (link.type === 'font/woff2')
+          response.then(async (r) => {
+            if (!r) return
+            const name = link.href.endsWith('wen.woff2') ? 'Wen' : 'Andika'
+            const face = new FontFace(name, await r.clone().arrayBuffer(), { display: 'swap' })
+            document.fonts.add(await face.load())
+          })
+      }
+    </script>
   </head>
   <body>
+    <script>
+      if (!location.hash.slice(2)) document.body.className = 'home'
+    </script>
     <header>
       <button id="home">
         <svg
@@ -20,17 +56,36 @@
           stroke-linejoin="round"
         >
           <path d="M20 11Q13 5 3 8V32Q13 29 20 35Q27 29 37 32V8Q27 5 20 11V35" />
-          <path d="M8 15l7 2m10 0 7-2" />
-        </svg></button
+          <path d="M8 15l7 2m10 0 7-2" /></svg
+        >{{title}}</button
       ><button id="backWord" hidden></button><span id="status" role="status"></span
-      ><button id="spell"></button>
+      ><button id="spell" disabled>{{spell}}</button>
     </header>
     <main></main>
     <section id="dock">
-      <button id="compare" hidden></button><button id="mic"></button>
+      <button id="compare" hidden></button
+      ><button id="mic" disabled style="--progress: 0%">
+        <svg
+          viewBox="0 0 64 64"
+          width="56%"
+          stroke="currentColor"
+          stroke-width="5"
+          fill="none"
+          stroke-linecap="round"
+        >
+          <rect x="22" y="5" width="20" height="35" rx="10" fill="currentColor" />
+          <path d="M13 29a19 19 0 0 0 38 0M32 48v10m-10 0h20" />
+        </svg>
+      </button>
       <div id="others"></div>
-      <div id="hint" role="status"></div>
-      <div id="examples"></div>
+      <div id="hint" role="status"><span class="prompt">{{prompt}}</span></div>
+      <div id="examples">{{examples}}</div>
+      <script>
+        setTimeout(() => {
+          const el = document.querySelector('#hint')
+          if (el.querySelector('.prompt')) el.textContent = '{{preparing}}'
+        }, 300)
+      </script>
     </section>
     <dialog></dialog>
     <script type="module" src="/src/main.ts"></script>

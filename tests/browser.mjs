@@ -23,8 +23,8 @@ const browser = await chromium.launch({
   ],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 1152, height: 720 } })
-  const context = page.context()
+  const context = await browser.newContext({ viewport: { width: 1152, height: 720 } })
+  let page = await context.newPage()
   for (const [name, asset] of Object.entries(files)) {
     await context.route(asset.url, (route) =>
       route.fulfill({
@@ -49,7 +49,7 @@ try {
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: resolve(dir, name + '.png') })
   }
-  await page.addInitScript(() => {
+  await context.addInitScript(() => {
     window.hints = []
     window.startTime = performance.now()
     new MutationObserver(() => {
@@ -93,24 +93,22 @@ try {
   const recorded = () => page.evaluate(() => window.played)
   const cached = () =>
     page.evaluate(async () => {
-      const name = (await caches.keys()).find((x) => x.startsWith('pinyin-'))
-      return (await (await caches.open(name)).keys()).map(
-        (r) => decodeURI(r.url).split('/pinyin-dict/')[1],
-      )
+      const names = (await caches.keys()).filter((n) => n.startsWith('pinyin-'))
+      const keys = await Promise.all(names.map(async (n) => (await caches.open(n)).keys()))
+      return keys.flat().map((r) => decodeURI(r.url).split('/pinyin-dict/')[1])
     })
+  let corrupt = true
   let release
   const hold = new Promise((resolve) => {
     release = resolve
   })
-  await context.route(
-    files['tokens.txt'].url,
-    async (r) => {
-      await hold
-      await r.fulfill({ body: 'bad', headers: { 'Access-Control-Allow-Origin': '*' } })
-    },
-    { times: 1 },
-  )
+  await context.route(files['tokens.txt'].url, async (r) => {
+    if (!corrupt) return r.fallback()
+    await hold
+    await r.fulfill({ body: 'bad', headers: { 'Access-Control-Allow-Origin': '*' } })
+  })
   await page.goto(url)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller && crossOriginIsolated)
   await page.waitForFunction(
     () =>
       document.querySelector('#hint').textContent.includes('正在下载') &&
@@ -130,6 +128,7 @@ try {
     ),
   )
   await shot('failed')
+  corrupt = false
   await page.click('#hint button')
   await page.waitForFunction(
     () =>
@@ -160,13 +159,7 @@ try {
   })
   assert(continuity)
   const first = await cached()
-  for (const path of [
-    'index.html',
-    'data/dict.json',
-    'data/audio.json',
-    'pics/lion.webp',
-    'audio/syl/shi1.mp3',
-  ])
+  for (const path of ['index.html', 'data/dict.json', 'data/audio.json'])
     assert(first.includes(path), path)
   assert(!first.some((x) => /^audio\/(word|exp)\//.test(x)))
   await page.click('#mic')
@@ -202,9 +195,28 @@ try {
   assert.equal(await page.locator('.cell.playing').count(), 0)
   assert.deepEqual(await page.evaluate(() => window.overlaps), [])
   console.log('麦克风', decodeURI(page.url()))
-  await page.context().setOffline(true)
-  await page.reload()
+  const syllables = media.filter((p) => p.startsWith('audio/syl/'))
+  await page.waitForFunction(
+    async (paths) => {
+      const stored = new Set(
+        (await (await caches.open('pinyin-media')).keys()).map((r) => decodeURI(r.url)),
+      )
+      return paths.every((p) => stored.has(new URL(p, location.href).href))
+    },
+    syllables,
+    { timeout: 90000, polling: 300 },
+  )
+  const offlineUrl = page.url()
+  await page.close()
+  page = await context.newPage()
+  await context.setOffline(true)
+  page.on('pageerror', (e) => errors.push(e.message))
+  assert((await page.goto(offlineUrl)).fromServiceWorker())
   await page.waitForSelector('#mic:enabled')
+  // Chromium 隔离导航会切换进程，单独验证新窗口收到断网事件时的提示。
+  await context.setOffline(false)
+  await context.setOffline(true)
+  await page.waitForFunction(() => !navigator.onLine)
   assert.equal(await page.innerText('#status'), '离线可用')
   assert(await page.evaluate(() => window.hints.some(([, t]) => t.includes('正在准备'))))
   assert(await page.evaluate(() => crossOriginIsolated))
@@ -277,7 +289,12 @@ try {
   await shot('word-return')
   await page.click('#backWord')
   await page.waitForSelector('.wordpage')
-  await page.context().setOffline(true)
+  await page.close()
+  page = await context.newPage()
+  await context.setOffline(true)
+  page.on('pageerror', (e) => errors.push(e.message))
+  assert((await page.goto(url)).fromServiceWorker())
+  await page.waitForSelector('#mic:enabled')
   await page.click('#home')
   await page.click('#examples [data-letter="蓝"]')
   assert.equal(await page.innerText('.grid'), '蓝')

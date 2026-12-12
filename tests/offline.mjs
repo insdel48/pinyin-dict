@@ -1,0 +1,271 @@
+// 用真实 HTTP 服务切换 sw.js，避免路由模拟绕过浏览器自己的更新检查。
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { resolve, extname } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { files } from './model-cache.mjs'
+
+const built = readFileSync('dist/sw.js', 'utf8')
+const header = built.split('\n')[0]
+const assets = JSON.parse(header.slice(header.indexOf('assets=') + 7, -1))
+const optional = (p) => /^(audio\/syl|pics)\//.test(p)
+const total = Object.keys(assets).filter(optional).length
+// git show 7476f69:sw.js，保留当前线上脚本供后续浅克隆的 CI 重放。
+const old = header + '\n' + readFileSync('tests/fixtures/sw-v4.js', 'utf8')
+const types = {
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.html': 'text/html',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
+  '.webp': 'image/webp',
+}
+let disconnected = false,
+  script = built,
+  delay = false,
+  limit = 0,
+  fail = '',
+  running = 0,
+  max = 0
+const requests = []
+const held = new Set()
+const server = createServer(async (req, res) => {
+  if (disconnected) {
+    req.socket.destroy()
+    return
+  }
+  const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\/pinyin-dict\//, '') || 'index.html'
+  if (p === 'probe') {
+    res.setHeader('Content-Type', 'text/html')
+    res.end('<title>probe</title>')
+    return
+  }
+  if (!Object.hasOwn(assets, p) && p !== 'sw.js') {
+    res.writeHead(404).end()
+    return
+  }
+  requests.push(p)
+  if (delay && p === 'data/dict.json') await sleep(5000)
+  if (optional(p)) {
+    running++
+    if (p !== 'audio/syl/shi1.mp3') max = Math.max(max, running)
+    res.once('close', () => {
+      running--
+      held.delete(res)
+    })
+    if (p === fail) {
+      res.writeHead(500).end()
+      return
+    }
+    if (limit <= 0) {
+      held.add(res)
+      return
+    }
+    limit--
+  }
+  res.setHeader('Content-Type', types[extname(p)] || 'application/octet-stream')
+  res.setHeader('Cache-Control', 'no-store')
+  res.end(p === 'sw.js' ? script : readFileSync('dist/' + p))
+})
+await new Promise((done) => server.listen(0, '127.0.0.1', done))
+const url = 'http://127.0.0.1:' + server.address().port + '/pinyin-dict/'
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM,
+  args: [
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+    '--use-file-for-fake-audio-capture=' + resolve('tests/fixtures/shi1.wav'),
+  ],
+})
+async function session() {
+  const ctx = await browser.newContext({ viewport: { width: 1152, height: 620 } })
+  for (const [name, { url }] of Object.entries(files))
+    await ctx.route(url, (r) =>
+      r.fulfill({
+        path: 'node_modules/.cache/model/' + name,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      }),
+    )
+  return ctx
+}
+const media = (page) =>
+  page.evaluate(async () =>
+    (await (await caches.open('pinyin-media')).keys())
+      .map((r) => decodeURI(r.url).split('/pinyin-dict/')[1])
+      .filter((p) => /^(audio\/syl|pics)\//.test(p)),
+  )
+async function until(fn, timeout = 15000) {
+  const end = Date.now() + timeout
+  while (!(await fn())) {
+    if (Date.now() > end) throw Error(fn.toString() + ' timeout ' + requests.length + ' ' + held.size)
+    await sleep(80)
+  }
+}
+async function update(page, revision) {
+  script = built.replace(/pinyin-[0-9a-f]{16}/, 'pinyin-' + revision.repeat(16))
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready
+    const changed = new Promise((ok) =>
+      navigator.serviceWorker.addEventListener('controllerchange', () => ok(true), { once: true }),
+    )
+    await reg.update()
+    return changed
+  })
+}
+try {
+  // 不操作页面，首次接管应只重载一次。识别文件没准备好时不应预取读音。
+  const idle = await session()
+  await idle.route(files['tokens.txt'].url, (r) => r.abort())
+  const direct = await idle.newPage()
+  await direct.addInitScript(() => {
+    sessionStorage.opens = String(Number(sessionStorage.opens || 0) + 1)
+    document.addEventListener('DOMContentLoaded', () => {
+      window.startedAtHome = document.body.classList.contains('home')
+    })
+  })
+  await direct.goto(url + '#/shi1/师', { waitUntil: 'domcontentloaded' })
+  assert.equal(await direct.evaluate(() => window.startedAtHome), false)
+  await direct.waitForFunction(
+    () => crossOriginIsolated && navigator.serviceWorker.controller?.state === 'activated',
+    null,
+    { timeout: 5000 },
+  )
+  await direct.waitForSelector('#hint button')
+  assert.equal(await direct.evaluate(() => sessionStorage.opens), '2')
+  assert(!requests.some((p) => p.startsWith('audio/syl/')))
+  await idle.close()
+  requests.length = 0
+  console.log('直达字页未闪首页，首次接管自动隔离一次，识别就绪前未预取读音')
+
+  const ctx = await session()
+  let page = await ctx.newPage()
+  delay = true
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  const before = await page.locator('#mic').boundingBox()
+  assert.equal(before.width, 220)
+  assert.equal(before.x + before.width / 2, 576)
+  assert(await page.isDisabled('#mic'))
+  assert.equal(await page.locator('#examples button:visible').count(), 6)
+  await page.mouse.click(5, 5)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 10000 })
+  assert(!(await page.evaluate(() => crossOriginIsolated)))
+  await page.waitForSelector('#mic:enabled')
+  assert.deepEqual(await page.locator('#mic').boundingBox(), before)
+  for (const file of ['data/dict.json', 'data/audio.json', 'fonts/wen.woff2', 'fonts/andika.woff2'])
+    assert.equal(requests.filter((p) => p === file).length, 1, file)
+  await until(() => held.size === 2)
+  assert.equal(
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active.state),
+    'activated',
+  )
+  console.log('字典延迟 5 秒，首屏位置稳定，四项预加载各一次；读音挂起仍已激活')
+  delay = false
+  await page.close()
+  await until(() => !held.size)
+  disconnected = true
+  await ctx.setOffline(true)
+  await ctx.unrouteAll()
+  page = await ctx.newPage()
+  assert((await page.goto(url)).fromServiceWorker())
+  assert(await page.evaluate(() => crossOriginIsolated))
+  await ctx.setOffline(true)
+  await page.click('#mic')
+  await page.waitForURL('**/#/shi1/*', { timeout: 9000 })
+  assert.equal(await page.innerText('.grid'), '师')
+  console.log('新页面断网打开，已隔离并识别 shī')
+  await page.close()
+  await ctx.setOffline(false)
+  disconnected = false
+  await until(() => !held.size)
+  requests.length = 0
+  limit = 40
+  fail = 'audio/syl/a1.mp3'
+  page = await ctx.newPage()
+  assert((await page.goto(url)).fromServiceWorker())
+  await until(async () => held.size === 2 && (await media(page)).length >= 40)
+  // 两个后台请求均挂起时，当前点读仍能立即取回完整音频并存好。
+  limit = 1
+  const urgent = 'audio/syl/shi1.mp3'
+  await page.evaluate(async (path) => {
+    const response = await fetch(path, { signal: AbortSignal.timeout(3000) })
+    if (!response.ok) throw Error(path)
+    await response.arrayBuffer()
+  }, urgent)
+  const partial = await media(page)
+  assert(partial.includes(urgent))
+  assert(!partial.includes(fail))
+  assert(max <= 3)
+  // 尚未补齐时切换版本，确保旧任务结束后新任务仍只取缺项。
+  await page.mouse.click(5, 5)
+  await page.evaluate(() => navigator.serviceWorker.controller.postMessage('pause'))
+  await until(() => held.size === 0)
+  requests.length = 0
+  await update(page, 'd')
+  await until(() => held.size === 2)
+  assert(!requests.some((p) => partial.includes(p)))
+  assert.deepEqual(await media(page), partial)
+  await page.close()
+  await until(() => held.size === 0)
+  requests.length = 0
+  limit = Infinity
+  page = await ctx.newPage()
+  await page.goto(url)
+  await until(async () => (await media(page)).length === total - 1, 90000)
+  assert(!requests.some((p) => partial.includes(p)))
+  assert.equal(requests.filter((p) => p === fail).length, 1)
+  const missing = fail
+  fail = ''
+  requests.length = 0
+  await ctx.setOffline(true)
+  await page.waitForFunction(() => !navigator.onLine)
+  await ctx.setOffline(false)
+  await until(async () => (await media(page)).length === total)
+  assert.deepEqual(requests.filter(optional), [missing])
+  console.log('中断续存、500 隔离、联网补缺通过，后台最大并发', max)
+  await page.goto(url + '#/shi1')
+  await page.evaluate(() => {
+    const orig = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      this.loop = true
+      return orig.call(this)
+    }
+  })
+  await page.click('.grid')
+  await page.waitForSelector('.playing')
+  await update(page, 'a')
+  await page.waitForTimeout(200)
+  assert(await page.locator('.playing').count())
+  await page.click('#mic')
+  await page.waitForSelector('.listening')
+  await update(page, 'b')
+  assert(await page.locator('.listening').count())
+  assert.deepEqual(requests.filter(optional), [missing])
+  await ctx.close()
+  console.log('播放、录音中更新未重载')
+  const legacy = await session()
+  page = await legacy.newPage()
+  script = old.replace(/pinyin-[0-9a-f]{16}/, 'pinyin-1111111111111111')
+  await page.goto(url + 'probe')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    await navigator.serviceWorker.ready
+  })
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  requests.length = 0
+  await update(page, 'c')
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', null, {
+    timeout: 60000,
+  })
+  assert.equal((await media(page)).length, total)
+  assert.equal(requests.filter(optional).length, 0)
+  await legacy.close()
+  console.log('旧版升级复用全部媒体，零读音和图片请求')
+} finally {
+  await browser.close()
+  server.closeAllConnections()
+  server.close()
+}
