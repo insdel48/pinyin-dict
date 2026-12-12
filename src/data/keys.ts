@@ -4,7 +4,13 @@ export type Dict = {
   entries: Record<string, Entry>
 }
 export const wordKey = (word: string, pinyin: string) => word + '-' + pinyin.trim().replaceAll(' ', '-')
-export const expKey = (char: string, key: string) => char + '-' + key
+// FNV-1a 64，与 tools/voice/make.py 共用 UTF-8 字节顺序。
+export function expKey(char: string, key: string, text: string) {
+  let hash = 14695981039346656037n
+  for (const b of new TextEncoder().encode(text))
+    hash = BigInt.asUintN(64, (hash ^ BigInt(b)) * 1099511628211n)
+  return [char, key, hash.toString(16).padStart(16, '0')].join('-')
+}
 export const base = (key: string) => key.replace(/[1-5]$/, '')
 export const initial = (s: string) =>
   s.match(/^(?:[zcs]h|[bpmfdtnlgkhjqxrzcswy])(?=[aeiouv])/)?.[0] ?? ''

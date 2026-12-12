@@ -1,55 +1,69 @@
 # 拼音小字典
 
-给刚学拼音的孩子用。点麦克风读一个音，或者读两三个音节的词语。点对比表里的格子，可以听四声、看汉字、组词和解释。点行首的小图可以看舌头和气流怎么动。也可以从「自己拼」开始。
+给刚学拼音的孩子用。在首页点麦克风读一个音或两三个音节，也能点例子、自己拼。字页按字库顺序选第一个字，左右滑动可以换字。「比一比」依次读相似音，没有相似音时读四声。点小口腔图看发音动作，切换对比音时会朗读，点大图可以重听。点大字或配图可以听这个音和第一个词。词语有录音时进页自动读，点字看详情，点顶部词语可以返回。
 
-录音在本机处理，页面切到后台就释放麦克风。没有账号、统计或录音上传。首次联网打开生产版后，应用会在后台缓存界面、字库、图片、音节读音和模型。词语和解释的配音听过后可离线重播。再次打开或切回应用时会检查更新，下载完新版后自动切换。Android Chrome 菜单中选择「添加到主屏幕」即可安装。
+录音在本机处理，切到后台会释放麦克风。没有账号、统计或录音上传。安卓 Chrome 菜单里选择「添加到主屏幕」即可安装。
 
-## 本地开发
+## 开发和检查
 
-使用 Node.js 22.12 以上版本，在仓库根目录运行以下命令。
+使用 Node.js 22.12 以上、Python 3.12 和 curl。在仓库根目录执行以下命令。
 
 ```sh
 npm ci
+python3 -m venv node_modules/.venv
+. node_modules/.venv/bin/activate
+python -m pip install -r tools/content/requirements.txt -r tools/fonts-requirements.txt
 npm run dev
 ```
 
-打开终端显示的本地地址，路径为 `/pinyin-dict/`。麦克风需要 localhost 或 HTTPS。可以直接访问 `#/shi1/狮`、`#/shen1/身` 和 `#/word/shi1-zi5`。
-
-- 模型放在 `public/model/`，文件名为 `encoder.onnx`、`decoder.onnx`、`joiner.onnx` 和 `tokens.txt`。
-- 没有 `public/data/dict.json` 时，开发服务与本地构建使用 `tests/fixtures/` 的小字库、一张图和配套的音节录音。加入正式字库后重启开发服务或重新构建。正式资源遵循 [数据约定](docs/数据约定.md)。
-- 词语和解释录音用 `src/data/keys.ts` 的 `wordKey(词语, 拼音)` 和 `expKey(字, 音节键)` 生成文件名，再加 `.mp3`。构建时扫描实际文件，写入 `public/data/audio.json`。缺少录音时只显示文字。
-
-## 本机配音
-
-在装有 mlx-audio、FFmpeg 和两个本地模型的 Apple 芯片 Mac 上运行。首次使用先把拼音词典装进项目目录。
+打开终端显示的地址，路径为 `/pinyin-dict/`。麦克风需要 localhost 或 HTTPS。可直接访问 `#/shi1/狮` 和 `#/word/shi1-zi5`。没有正式字库时，开发和构建使用 `tests/fixtures/` 的小样本。开发服务不注册离线缓存。
 
 ```sh
-uv pip install --target tools/voice/.deps pypinyin==0.55.0
-~/.local/share/uv/tools/mlx-audio/bin/python tools/voice/make.py --sample --limit 5
-~/.local/share/uv/tools/mlx-audio/bin/python tools/voice/make.py --shard 1/4
-```
-
-第一条配音命令只处理样本中前 5 个不同的词语和前 5 条解释，保存在 `tests/fixtures/audio/`。正式运行读取 `public/data/dict.json`，输出到 `public/audio/word/` 和 `public/audio/exp/`。省略分片选项即可处理全部内容。分片从 1 开始，四份分别用 1/4 至 4/4。中断后重复原命令，已通过的文件自动跳过。
-
-本地 Qwen3-TTS CustomVoice 用 Serena 配音，剪静音、统一响度后输出单声道 24 kHz、32 kbps MP3。Qwen3-ASR 听写最终文件，词语按听写文本的带调拼音核对，解释去掉标点后按字核对，相似度至少 90%。这种核对不能直接测出声调，拼音词典对轻声或多音字的标注也可能导致误拒。每条最多试 5 次，每 50 条保存进度到 `tools/voice/.work/`。未通过的条目及听写记录在 `tools/voice/failed.json`，不会写进音频目录。配音后重新构建或重启开发服务以更新清单。
-
-## 检查与发布
-
-```sh
+python tools/content/check.py
 npm run typecheck
 npm test
 npm run build
-npm exec vite preview
+npx playwright install chromium
+npm run test:browser
 ```
 
-安装 Playwright 自带的 Chromium 后，在生产预览运行时执行 `node tests/browser.mjs`，可以用假麦克风验收样本字库和离线流程。命令后可加截图目录。
+`npm test` 首次运行会下载并校验测试模型，保存在 `node_modules/.cache/model/`。浏览器测试自行启动生产预览，用本地识别文件和样本配音补齐测试环境，检查假麦克风、断网重开、下载失败重试、词语与单字切换、20 字横滑和六种屏幕的深浅色布局。还会在 1152×620、800×1180、390×780 下逐条检查字页的注音字号、触控区和内容边界。加 `-- 截图目录` 可以保存截图。手工预览用 `npm exec vite preview`。
 
-开发服务不注册离线缓存。用生产预览检查离线功能，等待服务工作线程激活后刷新，再断网重开。GitHub 仓库的 Pages 发布来源需选择 GitHub Actions。每次推送和合并请求都会检查类型、测试和构建，只有 main 分支推送通过检查才会发布。
+GitHub Actions 在推送和合并请求时执行上述检查，只有 main 推送通过后才发布。仓库 Pages 发布来源需选 GitHub Actions。
+
+## 加字和配图
+
+1. 在 `tools/content/selection.txt` 对应音节下按常用程度加入汉字，排第一的字会默认选中。多音字分别处理。新增音节还需更新 `tones.txt` 并补齐 `public/audio/syl/` 的录音。
+2. 在 `tools/content/src/` 的 JSON 文件里添加词条，例如 `"狮|shi1": [["狮子", "海狮"], "草原上的大猫，雄狮脖子上围着一圈蓬蓬的毛。"]`。词语可直接写成 `["狮子", "shī zi"]` 指定读音。核对自动生成的逐字注音，词语例外见 `pronunciation.json`，解释里的多音字规则见 `readings.py`。配图在 `pictures.json` 记录来源，并把对应 WebP 放进 `public/pics/`。
+3. 运行 `python tools/content/build.py` 生成 `public/data/dict.json`，再运行字库检查、补配音和构建。格式见[数据约定](docs/数据约定.md)。
+
+构建先运行 `tools/fonts.py`，从正式字库和 `src/copy.ts` 收字，附加完整拼音字母和声调。首次从固定版本下载两套字体，核对 SHA-256 后缓存在 `node_modules/.cache/fonts/`。生成 `public/fonts/` 下的 WOFF2 子集，源字体或输出缺字会列出字符和码位并中止。
+
+## 补配音
+
+在装有 mlx-audio、FFmpeg 和两个本地模型的 Apple 芯片 Mac 上运行。
+
+```sh
+uv pip install --target tools/voice/.deps pypinyin==0.55.0
+~/.local/share/uv/tools/mlx-audio/bin/python tools/voice/make.py --dict public/data/dict.json --only-missing
+```
+
+默认读取正式字库，输出到 `public/audio/word/` 和 `public/audio/exp/`。可用 `--shard 1/4` 到 `--shard 4/4` 分片。用 `--sample --limit 5` 处理样本前五个词和前五条解释，输出到 `tests/fixtures/audio/`。默认跳过已存在的文件，`--only-missing` 在应用条数限制前先排除已有文件。单字词不另配词语音。
+
+词语文件名含原词和带调拼音。解释文件名含字、音节键和解释原文的 UTF-8 FNV-1a 64 位哈希。改词、改词音或改解释只需补新文件，旧文件不会被新文字引用。命名见 `src/data/keys.ts`。构建和开发服务启动时扫描实际 MP3 生成 `public/data/audio.json`，没有录音就不显示喇叭。
+
+本机 Qwen3-TTS CustomVoice 用 Serena 配音，剪静音、统一响度后输出单声道 24 kHz、32 kbps MP3。Qwen3-ASR 听写成品，词语按逐字拼音核对，接受轻声、一和不的变调、同音字和多音字的合法读音。听写文本不能直接验证实际声调。解释去标点后按字比较，相似度至少 90%。每条最多试五次，每 50 条在 `tools/voice/.work/` 保存进度，失败记录见 `tools/voice/failed.json`。
+
+## 识别文件与离线
+
+首次打开会从 [npmmirror](https://registry.npmmirror.com/onnxruntime-web/1.23.2/files/dist/ort-wasm-simd-threaded.wasm) 下载 ONNX Runtime Web 1.23.2 的 WASM，从[魔搭](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20) 下载版本 `541d04e28be57efc6fdf46a341da09e043a37b52` 的 encoder、decoder、joiner 和词表。采用 chunk 16、left 64，encoder 和 joiner 为 int8。下载地址和 SHA-256 见 `src/asr/files.json`。识别线程校验通过后才写入浏览器 Cache Storage，失败可点「再试一次」。发布包不包含这五个文件。
+
+生产版在后台预存界面、字库、图片和音节读音。首次联网加载完语音包并完成离线缓存后可断网重开。词语和解释只保留听过的录音。重新打开或切回页面时会检查版本，新版准备好后自动切换。
 
 ## 来源与许可
 
-- 识别模型为 k2-fsa 的 [sherpa-onnx 关键词模型](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) 中的 `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20`，使用 chunk 16、left 64。参考 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的流式推理实现（Apache-2.0）。模型权重的使用与分发以发布方的授权为准。运行库 [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 使用 MIT 许可。
-- 音节索引由 [pypinyin](https://github.com/mozillazg/python-pinyin)（MIT）的读音表整理，合并字库中的音节和词语注音。录音与梅尔特征实现参考旧项目「口语课堂」。
-- [霞鹜文楷](https://github.com/lxgw/LxgwWenKai) 和 [Andika](https://software.sil.org/andika/) 使用 SIL OFL 1.1。仓库包含常用汉字、拼音子集和两份许可原文，见 `public/fonts/`。
-- 样本 `tests/fixtures/syllables/` 使用 Chen Wang 的 Audio-cmn 原始 MP3。测试文件 `chen-shi1.wav`、`xing1.wav` 由 Chen Wang 的 [Audio-cmn](https://github.com/hugolpz/audio-cmn) 录音转为 16 kHz 单声道并补静音，按原 CC BY-SA 许可分享。`shi1.wav` 来自 [davinfifield/mp3-chinese-pinyin-sound](https://github.com/davinfifield/mp3-chinese-pinyin-sound)（Unlicense），做了相同的格式转换。
-- 图标、口腔图和样本狮子插图为本项目绘制。正式字库、插图和音频的来源以相应内容包的说明为准。
+- [模型发布说明](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20/resolve/541d04e28be57efc6fdf46a341da09e043a37b52/README.md)和参考实现 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 均为 Apache-2.0。[ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 为 MIT，protobufjs 为 BSD-3-Clause。录音和梅尔特征参考「口语课堂」。
+- 选字基于《通用规范汉字表》一级字表，参考 jieba 词频，pypinyin 辅助注音，两项工具均为 MIT。词语、解释、图标和口腔图由本项目编写或绘制。正式配图来自 Microsoft Fluent Emoji 3D（MIT）。字库与插图详见[来源和许可](docs/来源.md)。
+- 音节录音来自 Chen Wang 的 [Audio-cmn](https://github.com/hugolpz/audio-cmn)（CC BY-SA 3.0），剪静音、调响度并转码。样本 MP3 和测试用 chen-shi1.wav、xing1.wav 沿用同一许可。shi1.wav 来自 [davinfifield](https://github.com/davinfifield/mp3-chinese-pinyin-sound)（Unlicense）。测试 WAV 均转为 16 kHz 单声道并补静音。
+- [霞鹜文楷](https://github.com/lxgw/LxgwWenKai) 和 [Andika](https://software.sil.org/andika/) 均为 SIL OFL 1.1，许可原文见 `public/fonts/`。Andika 子集内部改名为 PinyinReader。
+- 词语和解释为本地合成语音，工具使用 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 和 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR)（Apache-2.0）。

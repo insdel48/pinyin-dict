@@ -12,7 +12,7 @@ let current:
       reject: (e: Error) => void
     }
   | undefined
-export function load(onProgress: (p: number) => void) {
+export function load(onProgress: (p: number, downloading: boolean) => void) {
   return (loading ??= new Promise<void>((resolve, reject) => {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     const fail = (e: Error) => {
@@ -27,7 +27,7 @@ export function load(onProgress: (p: number) => void) {
     worker.onmessage = ({ data }) => {
       if (data.error) return fail(Error(data.error))
       if (data.progress != null) {
-        onProgress(data.progress)
+        onProgress(data.progress, !!data.downloading)
         if (data.progress === 1) resolve()
       } else if (data.id === id) {
         if (data.revision !== undefined) return current?.preview(data.revision, data.parts, data.result)

@@ -1,43 +1,37 @@
 import glue from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url'
-import binary from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url'
+import { download } from './download'
+import assets from './files.json'
 import { configure, createModel } from './model'
 import { wordIndex, type Dict } from '../data/keys'
 type Factory = Awaited<ReturnType<typeof createModel>>
 let factory: Factory, stream: ReturnType<Factory>
 async function init(url: string) {
-  const paths = [
-    'model/encoder.onnx',
-    'model/decoder.onnx',
-    'model/joiner.onnx',
-    'model/tokens.txt',
-    binary,
-  ]
   const dict: Dict = await (await fetch(url + 'data/dict.json')).json()
-  const fractions = paths.map(() => 0)
-  const files = await Promise.all(
-    paths.map(async (path, i) => {
-      const r = await fetch(i === 4 ? path : url + path)
-      if (!r.ok || !r.body) throw Error(path)
-      const reader = r.body.getReader(),
-        chunks: Uint8Array<ArrayBuffer>[] = []
-      let received = 0
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        chunks.push(value)
-        received += value.length
-        fractions[i] = Math.min(1, received / (Number(r.headers.get('Content-Length')) || Infinity))
-        postMessage({ progress: fractions.reduce((a, b) => a + b) * 0.18 })
-      }
-      fractions[i] = 1
-      return new Blob(chunks).arrayBuffer()
-    }),
-  )
-  configure(files[4], new URL(glue, url).href)
+  const cache = await caches.open('speech-sha256')
+  const received = new Map<string, number>()
+  const total = Object.values(assets).reduce((n, a) => n + a.size, 0)
+  let downloading = false
+  const get = (asset: (typeof assets)[keyof typeof assets]) =>
+    download(asset, cache, (n, network) => {
+      downloading ||= network
+      received.set(asset.url, n)
+      postMessage({
+        downloading,
+        progress: Math.min(0.9, ([...received.values()].reduce((a, b) => a + b, 0) / total) * 0.9),
+      })
+    })
+  const [encoder, decoder, joiner, tokens, engine] = await Promise.all([
+    get(assets['encoder.onnx']),
+    get(assets['decoder.onnx']),
+    get(assets['joiner.onnx']),
+    get(assets['tokens.txt']),
+    get(assets['engine.wasm']),
+  ])
+  configure(engine, new URL(glue, url).href)
   postMessage({ progress: 0.92 })
   factory = await createModel(
-    files.slice(0, 3).map((b) => new Uint8Array(b)),
-    new TextDecoder().decode(files[3]),
+    [encoder, decoder, joiner].map((b) => new Uint8Array(b)),
+    new TextDecoder().decode(tokens),
     wordIndex(dict),
     Object.keys(dict.syllables),
   )

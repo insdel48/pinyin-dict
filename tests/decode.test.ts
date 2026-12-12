@@ -6,7 +6,7 @@ import { similar } from '../src/data/sounds'
 import keys from '../src/asr/keys.json'
 const dict: Dict = JSON.parse(readFileSync('tests/fixtures/dict.json', 'utf8'))
 const index = wordIndex(dict)
-const lex = lexicon(readFileSync('public/model/tokens.txt', 'utf8'), index)
+const lex = lexicon(readFileSync('node_modules/.cache/model/tokens.txt', 'utf8'), index)
 function decode(seq: string[]) {
   const search = new Search(lex, index)
   for (const id of seq.flatMap((k) => lex.get(k)!)) {

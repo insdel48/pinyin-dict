@@ -1,4 +1,6 @@
 const indexUrl = new URL('__precache__', self.registration.scope).href
+// 识别文件由识别线程校验后写到独立缓存，不随页面更新清理。
+const shellCache = (name) => /^pinyin-[a-f0-9]{16}$/.test(name)
 const voice = /\/audio\/(word|exp)\//
 self.addEventListener('install', (event) =>
   event.waitUntil(
@@ -8,9 +10,7 @@ self.addEventListener('install', (event) =>
       const old = previous ? await previous.json() : {}
       const files = Object.keys(assets).filter((file) => !voice.test('/' + file))
       // 只迁移实际听过、内容未变化的词语和解释。
-      const oldName = (await caches.keys()).find(
-        (name) => name.startsWith('pinyin-') && name !== version,
-      )
+      const oldName = (await caches.keys()).find((name) => shellCache(name) && name !== version)
       if (oldName) {
         for (const req of await (await caches.open(oldName)).keys()) {
           if (!voice.test(req.url)) continue
@@ -39,7 +39,7 @@ self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys())
-        if (name.startsWith('pinyin-') && name !== version) await caches.delete(name)
+        if (shellCache(name) && name !== version) await caches.delete(name)
       await self.clients.claim()
     })(),
   ),
