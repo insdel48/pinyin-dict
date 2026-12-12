@@ -1,0 +1,824 @@
+{
+  "syllables": {
+    "shi1": {
+      "p": "shī",
+      "c": [
+        "狮",
+        "师",
+        "诗"
+      ]
+    },
+    "shi2": {
+      "p": "shí",
+      "c": [
+        "十",
+        "石",
+        "时"
+      ]
+    },
+    "shi3": {
+      "p": "shǐ",
+      "c": [
+        "使",
+        "始"
+      ]
+    },
+    "shi4": {
+      "p": "shì",
+      "c": [
+        "是",
+        "市",
+        "试"
+      ]
+    },
+    "si1": {
+      "p": "sī",
+      "c": [
+        "丝",
+        "思"
+      ]
+    },
+    "si3": {
+      "p": "sǐ",
+      "c": [
+        "死"
+      ]
+    },
+    "si4": {
+      "p": "sì",
+      "c": [
+        "四",
+        "似"
+      ]
+    },
+    "xin1": {
+      "p": "xīn",
+      "c": [
+        "心",
+        "新"
+      ]
+    },
+    "xin4": {
+      "p": "xìn",
+      "c": [
+        "信"
+      ]
+    },
+    "xing1": {
+      "p": "xīng",
+      "c": [
+        "星"
+      ]
+    },
+    "xing2": {
+      "p": "xíng",
+      "c": [
+        "行"
+      ]
+    },
+    "xing3": {
+      "p": "xǐng",
+      "c": [
+        "醒"
+      ]
+    },
+    "xing4": {
+      "p": "xìng",
+      "c": [
+        "姓"
+      ]
+    },
+    "shen1": {
+      "p": "shēn",
+      "c": [
+        "身"
+      ]
+    },
+    "shen2": {
+      "p": "shén",
+      "c": [
+        "神"
+      ]
+    },
+    "shen3": {
+      "p": "shěn",
+      "c": [
+        "审"
+      ]
+    },
+    "shen4": {
+      "p": "shèn",
+      "c": [
+        "甚"
+      ]
+    },
+    "sen1": {
+      "p": "sēn",
+      "c": [
+        "森"
+      ]
+    },
+    "sheng1": {
+      "p": "shēng",
+      "c": [
+        "生"
+      ]
+    },
+    "sheng2": {
+      "p": "shéng",
+      "c": [
+        "绳"
+      ]
+    },
+    "sheng3": {
+      "p": "shěng",
+      "c": [
+        "省"
+      ]
+    },
+    "sheng4": {
+      "p": "shèng",
+      "c": [
+        "胜"
+      ]
+    },
+    "seng1": {
+      "p": "sēng",
+      "c": [
+        "僧"
+      ]
+    },
+    "zhang1": {
+      "p": "zhāng",
+      "c": [
+        "张"
+      ]
+    },
+    "zhang3": {
+      "p": "zhǎng",
+      "c": [
+        "长"
+      ]
+    },
+    "zhang4": {
+      "p": "zhàng",
+      "c": [
+        "帐"
+      ]
+    },
+    "chang2": {
+      "p": "cháng",
+      "c": [
+        "长"
+      ]
+    },
+    "chang3": {
+      "p": "chǎng",
+      "c": [
+        "场"
+      ]
+    },
+    "chang4": {
+      "p": "chàng",
+      "c": [
+        "唱"
+      ]
+    },
+    "nan2": {
+      "p": "nán",
+      "c": [
+        "男",
+        "南"
+      ]
+    },
+    "lan2": {
+      "p": "lán",
+      "c": [
+        "蓝"
+      ]
+    },
+    "lan3": {
+      "p": "lǎn",
+      "c": [
+        "懒"
+      ]
+    },
+    "fu1": {
+      "p": "fū",
+      "c": [
+        "夫"
+      ]
+    },
+    "fu2": {
+      "p": "fú",
+      "c": [
+        "福"
+      ]
+    },
+    "fu3": {
+      "p": "fǔ",
+      "c": [
+        "斧"
+      ]
+    },
+    "fu4": {
+      "p": "fù",
+      "c": [
+        "父"
+      ]
+    },
+    "hu1": {
+      "p": "hū",
+      "c": [
+        "呼"
+      ]
+    },
+    "hu2": {
+      "p": "hú",
+      "c": [
+        "湖"
+      ]
+    },
+    "hu3": {
+      "p": "hǔ",
+      "c": [
+        "虎"
+      ]
+    },
+    "hu4": {
+      "p": "hù",
+      "c": [
+        "户"
+      ]
+    },
+    "lao3": {
+      "p": "lǎo",
+      "c": [
+        "老"
+      ]
+    },
+    "zi3": {
+      "p": "zǐ",
+      "c": [
+        "子"
+      ]
+    },
+    "chang1": {
+      "p": "chāng",
+      "c": []
+    }
+  },
+  "entries": {
+    "师|shi1": {
+      "w": [
+        [
+          "老师",
+          "lǎo shī"
+        ],
+        [
+          "教师",
+          "jiào shī"
+        ],
+        [
+          "师父",
+          "shī fu"
+        ]
+      ],
+      "e": "下课了，老师还在给我们讲故事。",
+      "ep": "xià kè le ， lǎo shī hái zài gěi wǒ men jiǎng gù shì 。"
+    },
+    "诗|shi1": {
+      "w": [
+        [
+          "古诗",
+          "gǔ shī"
+        ]
+      ],
+      "e": "把月亮和星星写进短短的几行字里。",
+      "ep": "bǎ yuè liàng hé xīng xīng xiě jìn duǎn duǎn de jǐ xíng zì lǐ 。"
+    },
+    "狮|shi1": {
+      "w": [
+        [
+          "狮子",
+          "shī zi"
+        ],
+        [
+          "雄狮",
+          "xióng shī"
+        ],
+        [
+          "舞狮",
+          "wǔ shī"
+        ]
+      ],
+      "e": "脖子上围着一圈蓬松的毛，吼声特别响。",
+      "ep": "bó zi shàng wéi zhe yī quān péng sōng de máo ， hǒu shēng tè bié xiǎng 。",
+      "pic": "lion"
+    },
+    "十|shi2": {
+      "w": [
+        [
+          "十个",
+          "shí gè"
+        ]
+      ],
+      "e": "两只手的手指加在一起正好这么多。",
+      "ep": "liǎng zhǐ shǒu de shǒu zhǐ jiā zài yì qǐ zhèng hǎo zhè me duō 。"
+    },
+    "石|shi2": {
+      "w": [
+        [
+          "石头",
+          "shí tou"
+        ]
+      ],
+      "e": "河边那些硬硬的小块，有的圆溜溜的。",
+      "ep": "hé biān nà xiē yìng yìng de xiǎo kuài ， yǒu de yuán liū liū de 。"
+    },
+    "时|shi2": {
+      "w": [
+        [
+          "时间",
+          "shí jiān"
+        ]
+      ],
+      "e": "小闹钟的指针一圈圈走，天慢慢亮了。",
+      "ep": "xiǎo nào zhōng de zhǐ zhēn yī quān quān zǒu ， tiān màn màn liàng le 。"
+    },
+    "使|shi3": {
+      "w": [
+        [
+          "使用",
+          "shǐ yòng"
+        ]
+      ],
+      "e": "拿起画笔，就能在纸上画出彩虹。",
+      "ep": "ná qǐ huà bǐ ， jiù néng zài zhǐ shàng huà chū cǎi hóng 。"
+    },
+    "始|shi3": {
+      "w": [
+        [
+          "开始",
+          "kāi shǐ"
+        ]
+      ],
+      "e": "发令声一响，大家一起向前跑。",
+      "ep": "fā lìng shēng yī xiǎng ， dà jiā yì qǐ xiàng qián pǎo 。"
+    },
+    "是|shi4": {
+      "w": [
+        [
+          "不是",
+          "bú shì"
+        ]
+      ],
+      "e": "我是小学生，你也是小学生。",
+      "ep": "wǒ shì xiǎo xué shēng ， nǐ yě shì xiǎo xué shēng 。"
+    },
+    "市|shi4": {
+      "w": [
+        [
+          "城市",
+          "chéng shì"
+        ]
+      ],
+      "e": "大楼一座挨一座，路上跑着好多车。",
+      "ep": "dà lóu yī zuò āi yī zuò ， lù shàng pǎo zhe hǎo duō chē 。"
+    },
+    "试|shi4": {
+      "w": [
+        [
+          "试一试",
+          "shì yī shì"
+        ]
+      ],
+      "e": "第一次骑车，先慢慢蹬两下看看。",
+      "ep": "dì yī cì qí chē ， xiān màn màn dēng liǎng xià kàn kàn 。"
+    },
+    "丝|si1": {
+      "w": [
+        [
+          "丝线",
+          "sī xiàn"
+        ]
+      ],
+      "e": "又细又长，能穿过小小的针眼。",
+      "ep": "yòu xì yòu cháng ， néng chuān guò xiǎo xiǎo de zhēn yǎn 。"
+    },
+    "思|si1": {
+      "w": [
+        [
+          "思念",
+          "sī niàn"
+        ]
+      ],
+      "e": "好朋友搬走了，心里还常常想着他。",
+      "ep": "hǎo péng yǒu bān zǒu le ， xīn lǐ hái cháng cháng xiǎng zhe tā 。"
+    },
+    "死|si3": {
+      "w": [
+        [
+          "枯死",
+          "kū sǐ"
+        ]
+      ],
+      "e": "小草很久没喝到水，叶子全干了。",
+      "ep": "xiǎo cǎo hěn jiǔ méi hē dào shuǐ ， yè zi quán gàn le 。"
+    },
+    "四|si4": {
+      "w": [
+        [
+          "四季",
+          "sì jì"
+        ]
+      ],
+      "e": "春夏秋冬，数一数一共有几季。",
+      "ep": "chūn xià qiū dōng ， shù yī shù yī gòng yǒu jǐ jì 。"
+    },
+    "似|si4": {
+      "w": [
+        [
+          "相似",
+          "xiāng sì"
+        ]
+      ],
+      "e": "两片树叶放在一起，看起来很像。",
+      "ep": "liǎng piàn shù yè fàng zài yì qǐ ， kàn qǐ lái hěn xiàng 。"
+    },
+    "心|xin1": {
+      "w": [
+        [
+          "开心",
+          "kāi xīn"
+        ]
+      ],
+      "e": "跑完步，胸口扑通扑通跳个不停。",
+      "ep": "pǎo wán bù ， xiōng kǒu pū tōng pū tōng tiào gè bù tíng 。"
+    },
+    "新|xin1": {
+      "w": [
+        [
+          "新年",
+          "xīn nián"
+        ]
+      ],
+      "e": "刚买回来的书，翻开还有油墨香。",
+      "ep": "gāng mǎi huí lái de shū ， fān kāi hái yǒu yóu mò xiāng 。"
+    },
+    "信|xin4": {
+      "w": [
+        [
+          "写信",
+          "xiě xìn"
+        ]
+      ],
+      "e": "把想说的话写在纸上，装进信封。",
+      "ep": "bǎ xiǎng shuō de huà xiě zài zhǐ shàng ， zhuāng jìn xìn fēng 。"
+    },
+    "星|xing1": {
+      "w": [
+        [
+          "星星",
+          "xīng xing"
+        ],
+        [
+          "星空",
+          "xīng kōng"
+        ]
+      ],
+      "e": "天黑了，一颗颗小亮点在夜空里眨眼睛。",
+      "ep": "tiān hēi le ， yī kē kē xiǎo liàng diǎn zài yè kōng lǐ zhǎ yǎn jīng 。"
+    },
+    "行|xing2": {
+      "w": [
+        [
+          "行走",
+          "xíng zǒu"
+        ]
+      ],
+      "e": "迈开脚步，沿着小路往前走。",
+      "ep": "mài kāi jiǎo bù ， yán zhe xiǎo lù wǎng qián zǒu 。"
+    },
+    "醒|xing3": {
+      "w": [
+        [
+          "睡醒",
+          "shuì xǐng"
+        ]
+      ],
+      "e": "早晨睁开眼，伸一个大大的懒腰。",
+      "ep": "zǎo chén zhēng kāi yǎn ， shēn yí gè dà dà de lǎn yāo 。"
+    },
+    "姓|xing4": {
+      "w": [
+        [
+          "姓名",
+          "xìng míng"
+        ]
+      ],
+      "e": "名字前面那个字，常常和爸爸一样。",
+      "ep": "míng zì qián miàn nà ge zì ， cháng cháng hé bà bà yī yàng 。"
+    },
+    "身|shen1": {
+      "w": [
+        [
+          "身体",
+          "shēn tǐ"
+        ]
+      ],
+      "e": "伸伸胳膊踢踢腿，全身都动起来。",
+      "ep": "shēn shēn gē bó tī tī tuǐ ， quán shēn dōu dòng qǐ lái 。"
+    },
+    "神|shen2": {
+      "w": [
+        [
+          "神奇",
+          "shén qí"
+        ]
+      ],
+      "e": "盒子一打开，竟然飞出一只小鸟。",
+      "ep": "hé zi yī dǎ kāi ， jìng rán fēi chū yī zhī xiǎo niǎo 。"
+    },
+    "审|shen3": {
+      "w": [
+        [
+          "审题",
+          "shěn tí"
+        ]
+      ],
+      "e": "把题目仔细读一遍，看清问了什么。",
+      "ep": "bǎ tí mù zǐ xì dú yī biàn ， kàn qīng wèn le shén me 。"
+    },
+    "甚|shen4": {
+      "w": [
+        [
+          "甚至",
+          "shèn zhì"
+        ]
+      ],
+      "e": "雪下得很大，连树枝都压弯了。",
+      "ep": "xuě xià dé hěn dà ， lián shù zhī dōu yā wān le 。"
+    },
+    "森|sen1": {
+      "w": [
+        [
+          "森林",
+          "sēn lín"
+        ]
+      ],
+      "e": "好多好多树挨在一起，小鸟住在里面。",
+      "ep": "hǎo duō hǎo duō shù āi zài yì qǐ ， xiǎo niǎo zhù zài lǐ miàn 。"
+    },
+    "生|sheng1": {
+      "w": [
+        [
+          "生日",
+          "shēng rì"
+        ]
+      ],
+      "e": "小鸡从蛋壳里钻出来，来到了世界上。",
+      "ep": "xiǎo jī cóng dàn ké lǐ zuān chū lái ， lái dào le shì jiè shàng 。"
+    },
+    "绳|sheng2": {
+      "w": [
+        [
+          "跳绳",
+          "tiào shéng"
+        ]
+      ],
+      "e": "两手握住两头，抡起来就能跳。",
+      "ep": "liǎng shǒu wò zhù liǎng tóu ， lūn qǐ lái jiù néng tiào 。"
+    },
+    "省|sheng3": {
+      "w": [
+        [
+          "省水",
+          "shěng shuǐ"
+        ]
+      ],
+      "e": "洗完手关紧水龙头，一滴水也不浪费。",
+      "ep": "xǐ wán shǒu guān jǐn shuǐ lóng tóu ， yī dī shuǐ yě bù làng fèi 。"
+    },
+    "胜|sheng4": {
+      "w": [
+        [
+          "胜利",
+          "shèng lì"
+        ]
+      ],
+      "e": "拔河时，我们把红绳拉过了线。",
+      "ep": "bá hé shí ， wǒ men bǎ hóng shéng lā guò le xiàn 。"
+    },
+    "僧|seng1": {
+      "w": [
+        [
+          "僧人",
+          "sēng rén"
+        ]
+      ],
+      "e": "故事里那位光头师父穿着长长的袍子。",
+      "ep": "gù shì lǐ nà wèi guāng tóu shī fù chuān zhe cháng cháng de páo zi 。"
+    },
+    "张|zhang1": {
+      "w": [
+        [
+          "张开",
+          "zhāng kāi"
+        ]
+      ],
+      "e": "两只胳膊伸向两边，像一架小飞机。",
+      "ep": "liǎng zhǐ gē bó shēn xiàng liǎng biān ， xiàng yī jià xiǎo fēi jī 。"
+    },
+    "长|zhang3": {
+      "w": [
+        [
+          "长大",
+          "zhǎng dà"
+        ]
+      ],
+      "e": "去年的裤子短了一截，你又长高啦。",
+      "ep": "qù nián de kù zi duǎn le yī jié ， nǐ yòu zhǎng gāo la 。"
+    },
+    "帐|zhang4": {
+      "w": [
+        [
+          "帐篷",
+          "zhàng péng"
+        ]
+      ],
+      "e": "在草地上撑起一座能收起来的小房子。",
+      "ep": "zài cǎo dì shàng chēng qǐ yī zuò néng shōu qǐ lái de xiǎo fáng zi 。"
+    },
+    "长|chang2": {
+      "w": [
+        [
+          "长短",
+          "cháng duǎn"
+        ]
+      ],
+      "e": "两根绳子比一比，哪根伸得更远。",
+      "ep": "liǎng gēn shéng zi bǐ yī bǐ ， nǎ gēn shēn dé gèng yuǎn 。"
+    },
+    "场|chang3": {
+      "w": [
+        [
+          "操场",
+          "cāo chǎng"
+        ]
+      ],
+      "e": "大家在学校里跑步和做操的地方。",
+      "ep": "dà jiā zài xué xiào lǐ pǎo bù hé zuò cāo de dì fāng 。"
+    },
+    "唱|chang4": {
+      "w": [
+        [
+          "唱歌",
+          "chàng gē"
+        ]
+      ],
+      "e": "跟着音乐，一句一句把歌声送出去。",
+      "ep": "gēn zhe yīn yuè ， yī jù yī jù bǎ gē shēng sòng chū qù 。"
+    },
+    "男|nan2": {
+      "w": [
+        [
+          "男孩",
+          "nán hái"
+        ]
+      ],
+      "e": "爸爸小的时候也是个爱玩的孩子。",
+      "ep": "bà bà xiǎo de shí hòu yě shì gè ài wán de hái zi 。"
+    },
+    "南|nan2": {
+      "w": [
+        [
+          "南方",
+          "nán fāng"
+        ]
+      ],
+      "e": "地图上和北边相对的那个方向。",
+      "ep": "dì tú shàng hé běi biān xiāng duì de nà ge fāng xiàng 。"
+    },
+    "蓝|lan2": {
+      "w": [
+        [
+          "蓝天",
+          "lán tiān"
+        ]
+      ],
+      "e": "晴天抬头看，天空就是这种颜色。",
+      "ep": "qíng tiān tái tóu kàn ， tiān kōng jiù shì zhè zhǒng yán sè 。"
+    },
+    "懒|lan3": {
+      "w": [
+        [
+          "懒虫",
+          "lǎn chóng"
+        ]
+      ],
+      "e": "闹钟响了还想窝在暖暖的被子里。",
+      "ep": "nào zhōng xiǎng le hái xiǎng wō zài nuǎn nuǎn de bèi zi lǐ 。"
+    },
+    "夫|fu1": {
+      "w": [
+        [
+          "农夫",
+          "nóng fū"
+        ]
+      ],
+      "e": "春天播下种子，秋天收回粮食。",
+      "ep": "chūn tiān bō xià zhǒng zi ， qiū tiān shōu huí liáng shí 。"
+    },
+    "福|fu2": {
+      "w": [
+        [
+          "幸福",
+          "xìng fú"
+        ]
+      ],
+      "e": "一家人围在一起，心里暖洋洋的。",
+      "ep": "yī jiā rén wéi zài yì qǐ ， xīn lǐ nuǎn yáng yáng de 。"
+    },
+    "斧|fu3": {
+      "w": [
+        [
+          "斧头",
+          "fǔ tóu"
+        ]
+      ],
+      "e": "劈柴时用的工具，有个结实的木柄。",
+      "ep": "pǐ chái shí yòng de gōng jù ， yǒu gè jiē shí de mù bǐng 。"
+    },
+    "父|fu4": {
+      "w": [
+        [
+          "父亲",
+          "fù qīn"
+        ]
+      ],
+      "e": "小时候把你高高举起来的爸爸。",
+      "ep": "xiǎo shí hòu bǎ nǐ gāo gāo jǔ qǐ lái de bà bà 。"
+    },
+    "呼|hu1": {
+      "w": [
+        [
+          "呼气",
+          "hū qì"
+        ]
+      ],
+      "e": "嘴巴轻轻吹，把气从身体里送出来。",
+      "ep": "zuǐ bā qīng qīng chuī ， bǎ qì cóng shēn tǐ lǐ sòng chū lái 。"
+    },
+    "湖|hu2": {
+      "w": [
+        [
+          "湖水",
+          "hú shuǐ"
+        ]
+      ],
+      "e": "陆地上大片的水，像一面大镜子。",
+      "ep": "lù dì shàng dà piàn de shuǐ ， xiàng yí miàn dà jìng zi 。"
+    },
+    "虎|hu3": {
+      "w": [
+        [
+          "老虎",
+          "lǎo hǔ"
+        ]
+      ],
+      "e": "身上有黑条纹的大猫，走路很威风。",
+      "ep": "shēn shàng yǒu hēi tiáo wén de dà māo ， zǒu lù hěn wēi fēng 。"
+    },
+    "户|hu4": {
+      "w": [
+        [
+          "窗户",
+          "chuāng hù"
+        ]
+      ],
+      "e": "早上打开窗，阳光和风一起进来。",
+      "ep": "zǎo shàng dǎ kāi chuāng ， yáng guāng hé fēng yì qǐ jìn lái 。"
+    },
+    "老|lao3": {
+      "w": [
+        [
+          "老师",
+          "lǎo shī"
+        ]
+      ],
+      "e": "爷爷年纪大了，头发慢慢变白了。",
+      "ep": "yé yé nián jì dà le ， tóu fà màn màn biàn bái le 。"
+    },
+    "子|zi3": {
+      "w": [
+        [
+          "种子",
+          "zhǒng zǐ"
+        ]
+      ],
+      "e": "小小的一颗埋进土里，能长出嫩芽。",
+      "ep": "xiǎo xiǎo de yī kē mái jìn tǔ lǐ ， néng zhǎng chū nèn yá 。"
+    }
+  }
+}

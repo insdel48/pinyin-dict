@@ -1,0 +1,97 @@
+import { Endpoint } from './endpoint'
+import capture from './rec.ts?worker&url'
+import type { Result } from './decode'
+let worker: Worker,
+  loading: Promise<void> | undefined,
+  id = 0
+let current: { stop: () => void; resolve: (r: Result) => void; reject: (e: Error) => void } | undefined
+export function load(onProgress: (p: number) => void) {
+  return (loading ??= new Promise<void>((resolve, reject) => {
+    worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    const fail = (e: Error) => {
+      worker.terminate()
+      loading = undefined
+      current?.reject(e)
+      current?.stop()
+      current = undefined
+      reject(e)
+    }
+    worker.onerror = (e) => fail(Error(e.message))
+    worker.onmessage = ({ data }) => {
+      if (data.error) return fail(Error(data.error))
+      if (data.progress != null) {
+        onProgress(data.progress)
+        if (data.progress === 1) resolve()
+      } else if (data.id === id) {
+        current?.resolve(data.result)
+        current = undefined
+      }
+    }
+    worker.postMessage({ url: new URL(import.meta.env.BASE_URL, location.origin).href })
+  }))
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) current?.stop()
+})
+window.addEventListener('pagehide', () => current?.stop())
+export function listen({ onLevel }: { onLevel: (level: number) => void }) {
+  current?.stop()
+  current?.resolve({ silent: true })
+  const session = ++id
+  let stopped = false,
+    stream: MediaStream | undefined,
+    ctx: AudioContext | undefined,
+    timer: number
+  const endpoint = new Endpoint()
+  let resolve!: (r: Result) => void, reject!: (e: Error) => void
+  const result = new Promise<Result>((ok, no) => {
+    resolve = ok
+    reject = no
+  })
+  function stop() {
+    if (stopped) return
+    stopped = true
+    window.clearTimeout(timer)
+    stream?.getTracks().forEach((t) => t.stop())
+    void ctx?.close()
+    if (endpoint.heard) worker.postMessage({ end: true, id: session })
+    else resolve({ silent: true })
+  }
+  current = { stop, resolve, reject }
+  async function start() {
+    ctx = new AudioContext({ sampleRate: 16000 })
+    void ctx.resume()
+    // Android 的通话处理会压低童声，尤其容易吞掉开头的擦音。
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    })
+    if (stopped || document.hidden) {
+      stream.getTracks().forEach((t) => t.stop())
+      return stop()
+    }
+    await Promise.all([ctx.audioWorklet.addModule(capture), load(() => {})])
+    if (stopped) return
+    const node = new AudioWorkletNode(ctx, 'capture', { channelCount: 1, channelCountMode: 'explicit' })
+    worker.postMessage({ begin: true })
+    timer = window.setTimeout(stop, 6500)
+    node.port.onmessage = ({ data: x }: { data: Float32Array }) => {
+      if (stopped) return
+      const rms = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / x.length)
+      const { level, done } = endpoint.update(rms)
+      onLevel(level)
+      worker.postMessage({ pcm: x }, [x.buffer])
+      if (done) stop()
+    }
+    ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination)
+  }
+  start().catch((e) => {
+    reject(e)
+    stop()
+  })
+  return { result, stop }
+}
