@@ -1,0 +1,4 @@
+pypinyin==0.55.0
+Pillow==11.3.0
+numpy==2.0.2
+mutagen==1.47.0
