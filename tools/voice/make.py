@@ -26,16 +26,21 @@ def word_key(word, pinyin):
     return word + "-" + pinyin.strip().replace(" ", "-")
 
 
-def exp_key(char, key):
-    return char + "-" + key
+def exp_key(char, key, text):
+    digest = 14695981039346656037
+    for byte in text.encode("utf8"):
+        digest = (digest ^ byte) * 1099511628211 % (1 << 64)
+    return f"{char}-{key}-{digest:016x}"
 
 
 def jobs(data):
     groups = {"word": {}, "exp": {}}
     for ident, entry in data["entries"].items():
         char, key = ident.split("|")
-        groups["exp"][exp_key(char, key)] = (entry["e"], None)
+        groups["exp"][exp_key(char, key, entry["e"])] = (entry["e"], None)
         for word, pinyin in entry["w"]:
+            if len(word) == 1:
+                continue
             groups["word"][word_key(word, pinyin)] = (word, pinyin)
     return groups
 
@@ -47,11 +52,25 @@ def accepted(text, expected, heard):
     heard = han(heard)
     if not expected:
         return difflib.SequenceMatcher(None, han(text), heard).ratio() >= 0.9
-    from pypinyin import Style, lazy_pinyin
+    from pypinyin import Style, pinyin
+    from pypinyin.contrib.tone_convert import to_normal
 
-    # 按听写出的整个词消歧，不能把多音字的任意一个读音都算作通过。
-    got = " ".join(lazy_pinyin(heard, style=Style.TONE))
-    return unicodedata.normalize("NFC", got) == unicodedata.normalize("NFC", expected)
+    target = unicodedata.normalize("NFC", expected).split()
+    if len(heard) != len(target) or len(text) != len(target):
+        return False
+    for char, want, got in zip(text, target, heard):
+        variants = pinyin(got, style=Style.TONE, heteronym=True)[0]
+        if want in variants:
+            continue
+        # 听写没有声调信息。只对轻声、一和不放宽声调，保留声韵母。
+        plain = to_normal(want)
+        if not any(to_normal(v) == plain and (
+            want == plain or v == plain or
+            (char == "一" and v in ("yī", "yí", "yì")) or
+            (char == "不" and v in ("bù", "bú"))
+        ) for v in variants):
+            return False
+    return True
 
 
 def save(path, value):
@@ -125,6 +144,8 @@ def generate(tts, asr, kind, text, expected, dest, scratch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", action="store_true")
+    parser.add_argument("--dict", type=Path)
+    parser.add_argument("--only-missing", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--shard", default="1/1")
     args = parser.parse_args()
@@ -134,10 +155,13 @@ def main():
     if i > n or (args.limit is not None and args.limit < 1):
         parser.error("分片编号或条数超出范围")
     folder = ROOT / ("tests/fixtures" if args.sample else "public")
-    source = folder / ("dict.json" if args.sample else "data/dict.json")
+    source = args.dict or folder / ("dict.json" if args.sample else "data/dict.json")
     todo = []
     for kind, items in jobs(json.loads(source.read_text())).items():
-        for name in list(items)[i-1::n][:args.limit]:
+        names = list(items)[i-1::n]
+        if args.only_missing:
+            names = [name for name in names if not (folder / "audio" / kind / (name + ".mp3")).exists()]
+        for name in names[:args.limit]:
             dest = folder / "audio" / kind / (name + ".mp3")
             if not dest.exists():
                 todo.append((kind, *items[name], dest))

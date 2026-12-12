@@ -6,10 +6,13 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pretest": "node tests/model-cache.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "prebuild": "python3 tools/fonts.py"
   },
   "dependencies": {
-    "onnxruntime-web": "^1.23.2",
+    "onnxruntime-web": "1.23.2",
     "protobufjs": "^7.6.6"
   },
   "devDependencies": {

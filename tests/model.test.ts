@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { configure, createModel } from '../src/asr/model'
 import { lexicon, units } from '../src/asr/decode'
 import keys from '../src/asr/keys.json'
-const tokens = read('public/model/tokens.txt', 'utf8')
+const tokens = read('node_modules/.cache/model/tokens.txt', 'utf8')
 it('所有音节都能按模型词表编码', () => {
   expect([...lexicon(tokens, new Map()).keys()]).toEqual(keys)
   expect(
@@ -25,7 +25,7 @@ it('所有音节都能按模型词表编码', () => {
 it('真人录音通过流式模型', async () => {
   configure()
   const stream = await createModel(
-    ['encoder', 'decoder', 'joiner'].map((n) => new Uint8Array(read('public/model/' + n + '.onnx'))),
+    ['encoder', 'decoder', 'joiner'].map((n) => new Uint8Array(read('node_modules/.cache/model/' + n + '.onnx'))),
     tokens,
     new Map(),
   )
