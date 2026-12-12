@@ -568,7 +568,7 @@ nang2 囊
 nao2 挠
 nao3 脑恼
 nao4 闹
-nei3 哪馁
+nei3 馁
 nei4 内
 nen4 嫩
 neng2 能
@@ -1044,7 +1044,6 @@ zhe1 遮折
 zhe2 折哲
 zhe3 者
 zhe4 这浙
-zhei4 这
 zhen1 针真珍侦
 zhen3 诊枕
 zhen4 镇阵震振
