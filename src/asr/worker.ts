@@ -50,6 +50,7 @@ self.onmessage = ({ data }) => {
       if (data.url) return init(data.url)
       if (data.begin) stream = factory()
       if (data.pcm) await stream.push(data.pcm)
+      if (data.peek) postMessage({ id: data.id, revision: data.revision, ...(await stream.peek()) })
       if (data.end) {
         await stream.push(new Float32Array(), true)
         postMessage({ id: data.id, result: stream.result() })

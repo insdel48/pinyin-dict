@@ -1,3 +1,7 @@
 node_modules/
 dist/
 .DS_Store
+tools/voice/.deps/
+tools/voice/.work/
+tools/voice/__pycache__/
+public/data/audio.json

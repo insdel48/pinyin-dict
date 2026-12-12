@@ -93,7 +93,7 @@ export async function createModel(
     })
   }
   function stream() {
-    const search = new Search(lex, words)
+    let search = new Search(lex, words)
     const state: Record<string, Tensor> = {}
     for (const input of enc.inputMetadata.slice(1)) {
       if (!input.isTensor) throw Error('缓存格式不匹配')
@@ -127,7 +127,21 @@ export async function createModel(
         left = 1
       }
     }
-    return { push, result: () => search.result() }
+    async function peek() {
+      // 补静音只作用于副本，继续拼读时仍从原来的缓存和未处理帧接着算。
+      const saved = { search, state: { ...state }, samples, left }
+      search = search.fork()
+      try {
+        await push(new Float32Array(), true)
+        return { result: search.result(), parts: search.parts }
+      } finally {
+        search = saved.search
+        Object.assign(state, saved.state)
+        samples = saved.samples
+        left = saved.left
+      }
+    }
+    return { push, peek, result: () => search.result() }
   }
   await stream().push(new Float32Array(T * 160 + 120))
   return stream

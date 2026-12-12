@@ -1,0 +1,174 @@
+"""本机生成并核对字典配音。--shard 从 1 开始，--limit 对两类音频分别计数。"""
+import argparse
+import difflib
+import fcntl
+import json
+import math
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unicodedata
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+WORK = HERE / ".work"
+sys.path.insert(0, str(HERE / ".deps"))
+STYLES = {
+    "word": "请用标准普通话，像亲切的语文老师带小朋友读词语，吐字清晰，声调准确，语速适中。",
+    "exp": "用温柔生动的普通话，像给一年级小朋友讲故事一样，语速略慢，停顿自然。",
+}
+
+
+def word_key(word, pinyin):
+    return word + "-" + pinyin.strip().replace(" ", "-")
+
+
+def exp_key(char, key):
+    return char + "-" + key
+
+
+def jobs(data):
+    groups = {"word": {}, "exp": {}}
+    for ident, entry in data["entries"].items():
+        char, key = ident.split("|")
+        groups["exp"][exp_key(char, key)] = (entry["e"], None)
+        for word, pinyin in entry["w"]:
+            groups["word"][word_key(word, pinyin)] = (word, pinyin)
+    return groups
+
+
+def accepted(text, expected, heard):
+    def han(s):
+        return "".join(re.findall(r"[一-鿿]", s))
+
+    heard = han(heard)
+    if not expected:
+        return difflib.SequenceMatcher(None, han(text), heard).ratio() >= 0.9
+    from pypinyin import Style, lazy_pinyin
+
+    # 按听写出的整个词消歧，不能把多音字的任意一个读音都算作通过。
+    got = " ".join(lazy_pinyin(heard, style=Style.TONE))
+    return unicodedata.normalize("NFC", got) == unicodedata.normalize("NFC", expected)
+
+
+def save(path, value):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    tmp.replace(path)
+
+
+def checkpoint(changes, progress, state):
+    # 各分片共用失败清单，只在合并时加锁。
+    path = HERE / "failed.json"
+    with (WORK / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        failed = json.loads(path.read_text()) if path.exists() else {}
+        for key, messages in changes.items():
+            if messages:
+                failed[key] = messages
+            else:
+                failed.pop(key, None)
+        save(path, failed)
+        changes.clear()
+        save(progress, state)
+
+
+def generate(tts, asr, kind, text, expected, dest, scratch):
+    import numpy as np
+    from mlx_audio.audio_io import write
+
+    log = []
+    for attempt in range(5):
+        chunks = []
+        for part in tts.generate(text=text, voice="Serena", instruct=STYLES[kind],
+                                 lang_code="chinese", verbose=False):
+            chunks.append(np.array(part.audio).reshape(-1))
+            rate = part.sample_rate
+        if not chunks or sum(map(len, chunks)) > rate * (1.2 * len(text) + 1.5):
+            log.append("无声或过长")
+            continue
+        wav = scratch / "raw.wav"
+        write(str(wav), np.concatenate(chunks), rate, format="wav")
+        mp3 = scratch / "take.mp3"
+        trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.035"
+        # 先测剪辑后的整段响度，再做统一增益，避免短句的尾音被自动拉响。
+        cut = f"{trim},areverse,{trim},areverse"
+        measure = subprocess.run(
+            ["ffmpeg", "-nostats", "-i", str(wav), "-af",
+             f"{cut},loudnorm=print_format=json", "-f", "null", "-"],
+            capture_output=True, text=True, check=True)
+        stats = json.loads(measure.stderr[measure.stderr.rfind("{"):measure.stderr.rfind("}") + 1])
+        loudness = float(stats["input_i"])
+        if not math.isfinite(loudness):
+            log.append("无法测得有效响度")
+            continue
+        # 低码率 MP3 编码约衰减半分贝，限制偶发的尖峰。
+        gain = -15.5 - loudness
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav),
+                        "-af", f"{cut},volume={gain}dB,alimiter=limit=0.84:level=0:latency=1",
+                        "-ac", "1", "-ar", "24000", "-b:a", "32k", str(mp3)], check=True)
+        if mp3.stat().st_size < 800:
+            log.append("有效发声太短")
+            continue
+        heard = asr.generate(str(mp3), language="Chinese").text.strip()
+        log.append(heard)
+        if accepted(text, expected, heard):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            mp3.replace(dest)
+            return True, log
+    return False, log
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sample", action="store_true")
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--shard", default="1/1")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[1-9]\d*/[1-9]\d*", args.shard):
+        parser.error("分片格式为 1/4、2/4 等")
+    i, n = map(int, args.shard.split("/"))
+    if i > n or (args.limit is not None and args.limit < 1):
+        parser.error("分片编号或条数超出范围")
+    folder = ROOT / ("tests/fixtures" if args.sample else "public")
+    source = folder / ("dict.json" if args.sample else "data/dict.json")
+    todo = []
+    for kind, items in jobs(json.loads(source.read_text())).items():
+        for name in list(items)[i-1::n][:args.limit]:
+            dest = folder / "audio" / kind / (name + ".mp3")
+            if not dest.exists():
+                todo.append((kind, *items[name], dest))
+    print(f"{args.shard} 待生成 {len(todo)} 条", flush=True)
+    if not todo:
+        return
+    start = time.monotonic()
+    from mlx_audio.stt.utils import load_model as load_stt
+    from mlx_audio.tts.utils import load_model
+    import pypinyin  # 在首次生成前确认词典已安装
+
+    tts = load_model("mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit")
+    asr = load_stt("mlx-community/Qwen3-ASR-1.7B-8bit")
+    print(f"加载 {time.monotonic()-start:.2f}s", flush=True)
+    WORK.mkdir(exist_ok=True)
+    progress = WORK / f"{folder.name}-{i}-{n}.json"
+    changes, state = {}, dict(total=len(todo), completed=0, passed=0)
+    with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+        try:
+            for count, (kind, text, expected, dest) in enumerate(todo, 1):
+                start = time.monotonic()
+                ok, log = generate(tts, asr, kind, text, expected, dest, Path(tmp))
+                changes[str(dest.relative_to(ROOT))] = [] if ok else log
+                state.update(completed=count, passed=state["passed"] + int(ok))
+                print(f"{count}/{len(todo)} {kind} {text} {time.monotonic()-start:.2f}s "
+                      f"{'通过' if ok else '失败'} {log}", flush=True)
+                if count % 50 == 0 or not ok:
+                    checkpoint(changes, progress, state)
+        finally:
+            checkpoint(changes, progress, state)
+
+
+if __name__ == "__main__":
+    main()

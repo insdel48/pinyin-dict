@@ -4,7 +4,14 @@ import type { Result } from './decode'
 let worker: Worker,
   loading: Promise<void> | undefined,
   id = 0
-let current: { stop: () => void; resolve: (r: Result) => void; reject: (e: Error) => void } | undefined
+let current:
+  | {
+      preview: (rev: number, parts: string[], result: Result) => void
+      stop: () => void
+      resolve: (r: Result) => void
+      reject: (e: Error) => void
+    }
+  | undefined
 export function load(onProgress: (p: number) => void) {
   return (loading ??= new Promise<void>((resolve, reject) => {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -23,6 +30,7 @@ export function load(onProgress: (p: number) => void) {
         onProgress(data.progress)
         if (data.progress === 1) resolve()
       } else if (data.id === id) {
+        if (data.revision !== undefined) return current?.preview(data.revision, data.parts, data.result)
         current?.resolve(data.result)
         current = undefined
       }
@@ -48,16 +56,25 @@ export function listen({ onLevel }: { onLevel: (level: number) => void }) {
     resolve = ok
     reject = no
   })
+  let cached: Result | undefined
   function stop() {
     if (stopped) return
     stopped = true
     window.clearTimeout(timer)
     stream?.getTracks().forEach((t) => t.stop())
     void ctx?.close()
-    if (endpoint.heard) worker.postMessage({ end: true, id: session })
+    if (cached) resolve(cached)
+    else if (endpoint.heard) worker.postMessage({ end: true, id: session })
     else resolve({ silent: true })
   }
-  current = { stop, resolve, reject }
+  current = {
+    stop,
+    resolve,
+    reject,
+    preview(rev, parts, result) {
+      if (!stopped && endpoint.preview(rev, parts)) cached = result
+    },
+  }
   async function start() {
     ctx = new AudioContext({ sampleRate: 16000 })
     void ctx.resume()
@@ -82,9 +99,12 @@ export function listen({ onLevel }: { onLevel: (level: number) => void }) {
     node.port.onmessage = ({ data: x }: { data: Float32Array }) => {
       if (stopped) return
       const rms = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / x.length)
-      const { level, done } = endpoint.update(rms)
+      const revision = endpoint.revision
+      const { level, done, peek } = endpoint.update(rms)
+      if (revision !== endpoint.revision) cached = undefined
       onLevel(level)
       worker.postMessage({ pcm: x }, [x.buffer])
+      if (peek) worker.postMessage({ peek: true, revision: endpoint.revision, id: session })
       if (done) stop()
     }
     ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination)

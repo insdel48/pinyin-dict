@@ -7,6 +7,9 @@ if (!existsSync('public/data/dict.json')) {
   files['data/dict.json'] = 'tests/fixtures/dict.json'
   for (const f of readdirSync('tests/fixtures/syllables'))
     files['audio/syl/' + f] = 'tests/fixtures/syllables/' + f
+  if (existsSync('tests/fixtures/audio'))
+    for (const f of list('tests/fixtures/audio'))
+      files['audio/' + f.normalize()] = 'tests/fixtures/audio/' + f
   files['pics/lion.webp'] = 'tests/fixtures/lion.webp'
 }
 function list(dir: string) {
@@ -14,7 +17,17 @@ function list(dir: string) {
     .filter((f) => f.isFile())
     .map((f) => f.parentPath.slice(dir.length + 1) + (f.parentPath === dir ? '' : '/') + f.name)
 }
-const media = list('public').filter((f) => /^audio\/(word|exp)\//.test(f))
+const media = [
+  ...new Set(
+    [...list('public'), ...Object.keys(files)]
+      .filter((f) => /^audio\/(syl|word|exp)\/.+\.mp3$/.test(f))
+      .map((f) => f.normalize()),
+  ),
+].sort()
+if (!process.env.VITEST) {
+  mkdirSync('public/data', { recursive: true })
+  writeFileSync('public/data/audio.json', JSON.stringify(media) + '\n')
+}
 export default defineConfig({
   base: '/pinyin-dict/',
   resolve: {
@@ -24,7 +37,7 @@ export default defineConfig({
       : [{ find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' }],
   },
   worker: { format: 'es' },
-  define: { __MEDIA__: JSON.stringify(media) },
+
   server: {
     headers: {
       'Cross-Origin-Embedder-Policy': 'require-corp',
@@ -36,7 +49,7 @@ export default defineConfig({
       name: 'local-assets',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
-          const file = files[req.url?.replace(/^\/pinyin-dict\//, '') ?? '']
+          const file = files[decodeURI(req.url?.replace(/^\/pinyin-dict\//, '') ?? '').normalize()]
           if (typeof file !== 'string') return next()
           res.setHeader(
             'Content-Type',
@@ -54,11 +67,19 @@ export default defineConfig({
           mkdirSync('dist/' + dest.split('/').slice(0, -1).join('/'), { recursive: true })
           copyFileSync(file, 'dist/' + dest)
         }
-        const assets = list('dist')
+        const paths = list('dist')
           .filter((f) => f !== 'sw.js')
           .sort()
         const hash = createHash('sha256').update(readFileSync('sw.js'))
-        for (const f of assets) hash.update(f).update(readFileSync('dist/' + f))
+        const assets: Record<string, string> = {}
+        for (const f of paths) {
+          const digest = createHash('sha256')
+            .update(readFileSync('dist/' + f))
+            .digest('hex')
+            .slice(0, 16)
+          hash.update(f).update(digest)
+          assets[f.normalize()] = digest
+        }
         writeFileSync(
           'dist/sw.js',
           'const version="pinyin-' +

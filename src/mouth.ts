@@ -1,22 +1,21 @@
 import { duration, reduced } from './motion'
-const tips: Record<string, [string, string, string]> = {
-  z: ['平舌音', '舌尖伸平，靠近上门牙', '46 80 C65 80 96 88 128 95'],
-  zh: ['翘舌音', '舌尖翘起来，别碰到牙', '76 62 C76 88 100 91 128 95'],
-  '-n': ['前鼻音', '舌尖顶上牙龈，气从鼻子走', '55 65 C78 67 102 87 128 96'],
-  ng: ['后鼻音', '舌尖放低，舌头后面抬起来', '47 105 C90 109 115 61 141 68'],
-  n: ['鼻音 n', '舌尖顶上牙龈，气从鼻子走', '55 65 C78 67 102 87 128 96'],
-  l: ['边音 l', '舌尖顶上牙龈，气从两边走', '55 65 C71 69 99 96 128 99'],
-  f: ['唇齿音 f', '上门牙轻轻碰下嘴唇', '49 103 C72 101 97 94 128 93'],
-  h: ['舌根音 h', '舌根抬起来，气从喉咙擦出来', '47 105 C92 115 114 68 139 74'],
+import { tip } from './copy'
+const shapes: Record<string, string> = {
+  z: '46 80 C65 80 96 88 128 95',
+  zh: '76 62 C76 88 100 91 128 95',
+  '-n': '55 65 C78 67 102 87 128 96',
+  ng: '47 105 C90 109 115 61 141 68',
+  n: '55 65 C78 67 102 87 128 96',
+  l: '55 65 C71 69 99 96 128 99',
+  f: '49 103 C72 101 97 94 128 93',
+  h: '47 105 C92 115 114 68 139 74',
 }
-export function tip(k: string) {
-  return tips[k === 's' || k === 'c' ? 'z' : k === 'sh' || k === 'ch' ? 'zh' : k]
-}
+const shape = (k: string) => shapes[k] ?? shapes[k.length === 2 ? 'zh' : 'z']
 const tongue = (k: string) =>
   'M' +
-  tip(k)[2] +
+  shape(k) +
   ' C151 99 154 131 154 157 L124 157 Q120 130 84 125 Q47 119 45 107 Q39 101 ' +
-  tip(k)[2].split(' C')[0] +
+  shape(k).split(' C')[0] +
   'Z'
 const morph = (old: string, next: string) =>
   old === next ? '' : `<animate attributeName="d" from="${old}" to="${next}" dur="${duration.move}ms" />`
@@ -30,7 +29,7 @@ export function mouth(k: string, previous = k, large = false) {
       ? 'M165 151 Q165 80 128 80 Q80 76 63 88 L10 89'
       : k === 'h'
         ? 'M165 151 Q163 80 134 69 Q81 53 53 78 Q42 89 6 89'
-        : tip(k) === tips.zh
+        : tip(k) === tip('zh')
           ? 'M165 151 Q165 89 134 77 Q98 53 79 56 Q59 54 51 80 Q45 88 7 88'
           : 'M165 151 Q166 78 135 79 Q96 58 55 74 Q41 89 7 88'
   const rest =

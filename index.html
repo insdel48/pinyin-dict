@@ -6,11 +6,11 @@
     <meta name="theme-color" content="#eef5f3" />
     <link rel="icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <title>拼音小字典</title>
+    <title></title>
   </head>
   <body>
     <header>
-      <button id="home" aria-label="回首页">
+      <button id="home">
         <svg
           viewBox="0 0 40 40"
           width="38"
@@ -20,14 +20,16 @@
           stroke-linejoin="round"
         >
           <path d="M20 11Q13 5 3 8V32Q13 29 20 35Q27 29 37 32V8Q27 5 20 11V35" />
-          <path d="M8 15l7 2m10 0 7-2" /></svg
-        >拼音小字典</button
-      ><span id="status" role="status"></span><button id="spell">自己拼</button>
+          <path d="M8 15l7 2m10 0 7-2" />
+        </svg></button
+      ><span id="status" role="status"></span><button id="spell"></button>
     </header>
     <main></main>
     <section id="dock">
-      <button id="mic" aria-label="读拼音"></button>
+      <button id="compare" hidden></button><button id="mic"></button>
+      <div id="others"></div>
       <div id="hint" role="status"></div>
+      <div id="examples"></div>
     </section>
     <dialog></dialog>
     <script type="module" src="/src/main.ts"></script>

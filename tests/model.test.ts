@@ -34,8 +34,14 @@ it('真人录音通过流式模型', async () => {
     const wav = read('tests/fixtures/' + file + '.wav'),
       pcm = new Int16Array(wav.buffer, wav.byteOffset + 44, (wav.length - 44) / 2)
     const s = stream()
-    for (let i = 0; i < pcm.length; i += 640)
+    for (let i = 0; i < pcm.length; i += 640) {
       await s.push(Float32Array.from(pcm.subarray(i, i + 640), (x) => x / 32768))
+      if (i === 12800) {
+        const before = s.result()
+        await s.peek()
+        expect(s.result()).toEqual(before)
+      }
+    }
     await s.push(new Float32Array(), true)
     const r = s.result()
     if (!('syllables' in r)) throw Error('没有识别出声音')

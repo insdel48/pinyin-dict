@@ -2,6 +2,7 @@ import { base, initial, tone, matchWords } from '../data/keys'
 import keys from './keys.json'
 export type Candidate = { key: string; p: number }
 export type Result = { silent: true } | { syllables: string[]; candidates: Candidate[]; words: string[] }
+export const unclear = (c: Candidate[]) => !c.length || c[0].p < 0.18
 export const uncertain = (c: Candidate[]) => c.length > 1 && c[0].p < 0.55
 export function units(key: string) {
   const head = initial(key),
@@ -94,6 +95,17 @@ export class Search {
       if (!key.endsWith('5'))
         this.nodes.push({ history: [...start, ...seq].slice(-2), parent, key, score: -Infinity })
     }
+  }
+  fork() {
+    const copy = new Search(new Map(), this.words)
+    copy.nodes = this.nodes.map((n) => ({ ...n }))
+    copy.edges = this.edges
+    copy.beam = this.beam
+    copy.suffix = this.suffix?.slice()
+    return copy
+  }
+  get parts() {
+    return this.beam.find((p) => !p.pending && p.keys.length)?.keys ?? []
   }
   get histories() {
     return this.nodes.map((n) => n.history)

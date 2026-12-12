@@ -1,16 +1,36 @@
+const indexUrl = new URL('__precache__', self.registration.scope).href
+const voice = /\/audio\/(word|exp)\//
 self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
       const cache = await caches.open(version)
+      const previous = await caches.match(indexUrl)
+      const old = previous ? await previous.json() : {}
+      const files = Object.keys(assets).filter((file) => !voice.test('/' + file))
+      // 只迁移实际听过、内容未变化的词语和解释。
+      const oldName = (await caches.keys()).find(
+        (name) => name.startsWith('pinyin-') && name !== version,
+      )
+      if (oldName) {
+        for (const req of await (await caches.open(oldName)).keys()) {
+          if (!voice.test(req.url)) continue
+          const path = decodeURI(req.url.slice(self.registration.scope.length)).normalize()
+          if (assets[path] && assets[path] === old[path]) files.push(path)
+        }
+      }
       let i = 0
       await Promise.all(
         Array.from({ length: 6 }, async () => {
-          while (i < assets.length) {
-            const file = assets[i++]
-            await cache.add(new Request(file, { cache: 'reload' }))
+          while (i < files.length) {
+            const file = files[i++]
+            const req = new Request(file, { cache: 'reload' })
+            const hit = old[file] === assets[file] && (await caches.match(req))
+            if (hit) await cache.put(req, hit)
+            else await cache.add(req)
           }
         }),
       )
+      await cache.put(indexUrl, new Response(JSON.stringify(assets)))
       await self.skipWaiting()
     })(),
   ),
@@ -30,9 +50,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(version)
-      const response =
-        (await cache.match(req.mode === 'navigate' ? 'index.html' : req, { ignoreSearch: true })) ||
-        (await fetch(req))
+      const key = req.mode === 'navigate' ? 'index.html' : req.url
+      let response = await cache.match(key, { ignoreSearch: true })
+      if (!response && voice.test(req.url)) {
+        // 音频元素会发 Range 请求，缓存完整文件，断网时才能从头重播。
+        response = await fetch(req.url, { cache: 'no-cache' })
+        if (response.status === 200) await cache.put(key, response.clone())
+      }
+      response ??= await fetch(req)
       const headers = new Headers(response.headers)
       headers.set('Cross-Origin-Embedder-Policy', 'require-corp')
       headers.set('Cross-Origin-Opener-Policy', 'same-origin')

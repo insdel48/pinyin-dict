@@ -1,23 +1,33 @@
 import './style.css'
-import { motion, duration, reduced } from './motion'
+import { motion, duration } from './motion'
 import { listen, load } from './asr'
-import { uncertain, type Result } from './asr/decode'
-import { base, initial, tone, wordIndex, matchWords, wordKey, expKey, type Dict } from './data/keys'
+import { unclear, uncertain, type Result } from './asr/decode'
+import { base, tone, wordIndex, matchWords, wordKey, expKey, type Dict } from './data/keys'
 import { paint, similar, contrasts } from './data/sounds'
-import { mouth, tip } from './mouth'
-declare const __MEDIA__: string[]
-const media = new Set(__MEDIA__)
+import { mouth } from './mouth'
+import { copy, tip } from './copy'
+import { Player, comparison, syllablePath } from './playback'
+import { manual, matches, split, type Selection } from './spell'
+let selection: Selection = {}
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!
 const main = $('main'),
   mic = $<HTMLButtonElement>('#mic'),
   hint = $('#hint'),
   status = $('#status'),
   dialog = $<HTMLDialogElement>('dialog')
+const compare = $<HTMLButtonElement>('#compare'),
+  others = $('#others')
+document.title = copy.title
+$('#home').append(copy.title)
+$('#home').ariaLabel = copy.home
+$('#spell').textContent = copy.spell
+mic.ariaLabel = copy.mic
 const root = import.meta.env.BASE_URL
 const icon =
   '<svg viewBox="0 0 64 64" width="56%" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"><rect x="22" y="5" width="20" height="35" rx="10" fill="currentColor"/><path d="M13 29a19 19 0 0 0 38 0M32 48v10m-10 0h20"/></svg>'
 const speaker =
   '<svg width="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-5v16l-5-5H3zm13-1q4 4 0 8m3-11q7 7 0 14"/></svg>'
+compare.innerHTML = speaker + copy.compare
 let dict: Dict,
   bases: Set<string>,
   words: Map<string, string[]>,
@@ -36,62 +46,38 @@ function ruby(text: string, p: string) {
     .join('')
 }
 function speech(path: string, content: string, cls: string) {
-  return media.has(path)
-    ? `<button class="${cls}" data-audio="${path}">${content}${speaker}</button>`
-    : `<div class="${cls}">${content}</div>`
+  return player.media.has(path.normalize())
+    ? `<button class="${cls}" data-audio="${path}"><span>${content}</span>${speaker}</button>`
+    : `<div class="${cls}"><span>${content}</span></div>`
 }
-let audio: HTMLAudioElement | undefined,
-  frame = 0
-function silence() {
-  audio?.pause()
-  audio = undefined
-  cancelAnimationFrame(frame)
-  document.querySelectorAll('.playing').forEach((x) => x.classList.remove('playing'))
-}
-function play(path: string, n?: string) {
-  silence()
-  const a = (audio = new Audio(root + path))
-  const line = n ? document.querySelector<SVGPathElement>('#line' + n) : null
-  if (line) {
-    const dot = line.nextElementSibling!,
-      length = line.getTotalLength()
-    const tick = () => {
-      if (audio !== a) return
-      const p = line.getPointAtLength(length * (a.currentTime / a.duration || 0))
-      dot.setAttribute('cx', String(p.x))
-      dot.setAttribute('cy', String(p.y))
-      dot.classList.add('playing')
-      if (!reduced.matches) frame = requestAnimationFrame(tick)
-    }
-    a.onplaying = tick
-  }
-  a.onended = () => {
-    if (a === audio) silence()
-  }
-  a.play().catch(() => {
-    if (audio === a) silence()
-  })
-}
-function pronounce(k: string) {
-  if (syl(k)) play('audio/syl/' + k + '.mp3', k.at(-1))
+const player = new Player(() => !!active || document.hidden)
+const silence = () => player.stop()
+function pronounce(k: string, withWord = false) {
+  const paths = [syllablePath(k)]
+  const word = dict.entries[char + '|' + k]?.w[0]
+  if (withWord && word) paths.push('audio/word/' + wordKey(...word) + '.mp3')
+  void player.play(...paths)
 }
 const paths = ['M8 9H72', 'M8 33L72 8', 'M8 22Q28 40 38 33L72 6', 'M8 7L72 34']
 const contour = (i: number) =>
-  `<svg class="tone" viewBox="0 0 80 40" role="img" aria-label="${i + 1}声"><path id="line${i + 1}" d="${paths[i]}"/><circle r="6"/></svg>`
+  `<svg class="tone" viewBox="0 0 80 40" role="img" aria-label="${copy.tone(i + 1)}"><path id="line${i + 1}" d="${paths[i]}"/><circle r="6"/></svg>`
 function row(s: string) {
   const kinds = contrasts(s)
   return `<div class="row" data-row="${s}">
- ${kinds.length ? `<button class="guide" data-guide="${s}">${mouth(kinds[0])}<span>${kinds.map((k) => tip(k)[0]).join(' · ')}</span></button>` : '<div></div>'}
+ <div class="guides">${kinds.map((k) => `<button class="guide" data-guide="${k}">${mouth(k)}<span class="sound ${k}">${tip(k)[0]}</span></button>`).join('')}</div>
  ${paths
    .map((_, i) => {
      const k = s + (i + 1),
        c = syl(k)?.c ?? []
-     return `<button class="cell ${!c.length ? 'empty' : ''} ${k === key ? 'chosen' : ''}" data-key="${k}" ${syl(k) ? '' : 'disabled'}><span class="py" data-size="${s.length}">${paint(k)}</span><span>${c.slice(0, 2).join('')}</span></button>`
+     return `<button class="cell ${!c.length ? 'empty' : ''} ${k === key ? 'chosen' : ''}" data-key="${k}" ${syl(k) ? '' : 'disabled'}><span class="py" data-size="${s.length}">${paint(k)}</span><span>${c
+       .slice(0, rows.length <= 2 ? 4 : 2)
+       .map((x) => '<i>' + x + '</i>')
+       .join('')}</span></button>`
    })
    .join('')}</div>`
 }
 function board() {
-  return `<section class="board card"><div class="tones"><span></span>${paths.map((_, i) => contour(i)).join('')}</div>
+  return `<section class="board card" data-count="${rows.length}" style="--rows:${rows.length}"><div class="tones"><span></span>${paths.map((_, i) => contour(i)).join('')}</div>
  ${rows.map(row).join('')}
  <div class="alternatives">${rows
    .slice(1)
@@ -100,12 +86,13 @@ function board() {
 }
 function detail() {
   const entry = dict.entries[char + '|' + key]
-  if (!entry) return `<button class="py solo" data-key="${key}">${paint(key)}${speaker}</button>`
+  if (!entry)
+    return `<button class="py solo" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>`
   const { pic, w, e, ep } = entry
   return `<div class="letters">${syl(key)!
     .c.map((c) => `<button data-char="${c}" aria-pressed="${c === char}">${c}</button>`)
     .join('')}</div>
- <div class="hero"><div class="grid">${char}</div><div class="picture"><button class="py" data-key="${key}">${paint(key)}${speaker}</button>${pic ? `<img alt="${char}" src="${root}pics/${pic}.webp">` : ''}</div></div>
+ <div class="hero"><div class="grid">${char}</div><div class="picture"><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>${pic ? `<img alt="${char}" src="${root}pics/${pic}.webp">` : ''}</div></div>
  <div class="words">${w
    .slice(0, 3)
    .map(([word, p]) => speech('audio/word/' + wordKey(word, p) + '.mp3', ruby(word, p), 'word'))
@@ -140,7 +127,9 @@ function resultPage(k: string, c: string) {
   }
   const panel = $('.detail'),
     scroll = $('.letters')?.scrollLeft ?? 0
+  panel.classList.remove('tight')
   panel.innerHTML = detail()
+  fitDetail()
   if (!panel.querySelector('.letters')) return
   const letters = $('.letters')
   if (old === k) letters.scrollLeft = scroll
@@ -162,6 +151,19 @@ function resultPage(k: string, c: string) {
     })
   }
 }
+function fitDetail() {
+  const panel = $('.detail')
+  if (!panel) return
+  panel.classList.remove('tight')
+  const explanation = panel.querySelector('.exp')
+  if (
+    explanation &&
+    explanation.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom - 5
+  )
+    panel.classList.add('tight')
+}
+window.addEventListener('resize', fitDetail)
+document.fonts.addEventListener('loadingdone', fitDetail)
 function wordPage(keys: string[]) {
   const matches = matchWords(words, keys)
   main.innerHTML =
@@ -185,35 +187,37 @@ function wordPage(keys: string[]) {
       .join('') +
     '</section>'
 }
-function spell(h?: string, s?: string) {
-  const heads = [...'bpmfdtnlgkhjqx', 'zh', 'ch', 'sh', ...'rzcsyw', ''].filter((x) =>
-    [...bases].some((s) => initial(s) === x),
-  )
-  main.innerHTML = `<section class="manual card">
- <div class="options">${heads.map((x) => `<button data-head="${x}" class="py ${x === h ? 'chosen' : ''}">${x || '无声母'}</button>`).join('')}</div>
- ${
-   h !== undefined
-     ? `<div class="options">${[...bases]
-         .filter((x) => initial(x) === h)
-         .map(
-           (x) =>
-             `<button class="py ${s === x ? 'chosen' : ''}" data-final="${x}">${tone(x.slice(h.length).replace(/^[u]/, ['j', 'q', 'x', 'y'].includes(h) ? 'v' : 'u'))}</button>`,
-         )
-         .join('')}</div>`
-     : ''
- }
- ${
-   s
-     ? `<div class="options">${paths
-         .map((_, i) => s + (i + 1))
-         .filter((k) => syl(k))
-         .map(
-           (k) =>
-             `<button class="py" data-open="${k}">${contour(Number(k.at(-1)) - 1)}${paint(k)}</button>`,
-         )
-         .join('')}</div>`
-     : ''
- }</section>`
+function spell() {
+  main.innerHTML = manual(Object.keys(dict.syllables), selection, contour)
+}
+function choose(field: keyof Selection, value: string) {
+  const v = field === 'number' ? Number(value) : value
+  selection = { ...selection, [field]: selection[field] === v ? undefined : v }
+  const { head, final, number } = selection
+  if (head !== undefined && final && number) {
+    const k = Object.keys(dict.syllables).find((x) => matches(split(x), selection))
+    if (k) {
+      select(k, undefined, base(k))
+      pronounce(k)
+      return
+    }
+  }
+  spell()
+  main.querySelector<HTMLButtonElement>(`[data-${field}="${value}"]`)?.focus({ preventScroll: true })
+}
+function home() {
+  main.innerHTML = `<div class="welcome"><svg viewBox="0 0 340 205" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path fill="var(--pick)" stroke="var(--line)" stroke-width="4" d="M18 50Q90 30 170 70Q250 30 322 50V182Q244 166 170 197Q96 166 18 182Z"/>
+ <path fill="var(--paper)" stroke="var(--muted)" stroke-width="4" d="M170 185Q115 143 32 160V33Q103 15 170 59Q237 15 308 33V160Q225 143 170 185V59"/>
+ <g stroke="var(--ink)" stroke-width="6"><path d="M58 79H90M110 94L143 74M197 85L211 96L231 70M251 67L283 90"/></g>
+ <path stroke="var(--line)" stroke-width="7" d="M58 114Q100 110 141 129M198 129Q240 110 282 114"/>
+ </svg><h1>${copy.prompt}</h1></div>`
+  $('#examples').innerHTML = copy.examples
+    .map(
+      (pair) =>
+        `<div>${pair.map(([c, k]) => `<button data-open="${k}" data-letter="${c}"><span>${c}</span><span class="py">${paint(k)}</span></button>`).join('')}</div>`,
+    )
+    .join('')
 }
 function render() {
   silence()
@@ -232,19 +236,23 @@ function render() {
   const mode =
     page === 'spell' ? 'manual' : page === 'word' && c ? 'phrase' : syl(page) ? 'result' : 'home'
   document.body.className = mode
+  compare.hidden = mode !== 'result'
+  others.innerHTML = ''
   if (mode !== 'result' || !$('.board')) window.scrollTo(0, 0)
   if (mode === 'result') resultPage(page, c)
-  else if (mode === 'manual') spell()
-  else if (mode === 'phrase') wordPage(c.split('-').filter((k) => /^[a-z]+[1-5]$/.test(k)))
-  else main.innerHTML = ''
-  hint.textContent = mode === 'home' ? '点一下，读拼音' : ''
+  else if (mode === 'manual') {
+    selection = {}
+    spell()
+  } else if (mode === 'phrase') wordPage(c.split('-').filter((k) => /^[a-z]+[1-5]$/.test(k)))
+  else home()
+  hint.textContent = ''
 }
 let kind = ''
 function guide(k: string) {
   const change = dialog.open
 
   const options = [...new Set(rows.flatMap(contrasts))].filter((x) => tip(x))
-  dialog.innerHTML = `<button class="close" aria-label="关闭" data-close>×</button>
+  dialog.innerHTML = `<button class="close" aria-label="${copy.close}" data-close>×</button>
  <div class="diagram">${mouth(k, change ? kind : k, true)}</div><h2>${tip(k)[1]}</h2>
  <div class="choices">${options.map((x) => `<button class="${x === k ? 'chosen' : ''}" data-kind="${x}">${tip(x)[0]}</button>`).join('')}</div>`
   kind = k
@@ -252,7 +260,7 @@ function guide(k: string) {
   else $('button[data-kind="' + k + '"]').focus()
 }
 function notice(text: string, buttons = '') {
-  dialog.innerHTML = `<button class="close" aria-label="关闭" data-close>×</button><h2>${text}</h2><div class="choices">${buttons}</div>`
+  dialog.innerHTML = `<button class="close" aria-label="${copy.close}" data-close>×</button><h2>${text}</h2><div class="choices">${buttons}</div>`
   dialog.showModal()
 }
 function fly(k: string, start: DOMRect) {
@@ -289,43 +297,62 @@ function resetMic() {
 }
 function show(r: Result) {
   if ('silent' in r) {
-    hint.textContent = '再读一次'
+    hint.textContent = copy.again
     return
   }
   const { syllables, candidates } = r
-  if (syllables.length > 1) return setHash('word/' + syllables.join('-'))
+  if (syllables.length > 1) {
+    if (syllables.some((k) => !bases.has(base(k)))) {
+      hint.textContent = copy.again
+      return
+    }
+    setHash('word/' + syllables.join('-'))
+    const first = r.words[0]
+    const terms =
+      first &&
+      [...words].find(
+        ([id, list]) =>
+          list.includes(first) && id.split(' ').every((k, i) => base(k) === base(syllables[i])),
+      )
+    if (terms)
+      void player.play('audio/word/' + wordKey(first, terms[0].split(' ').map(tone).join(' ')) + '.mp3')
+    return
+  }
   const valid = candidates.filter((x) => syl(x.key))
-  if (!valid.length) {
-    hint.textContent = '再读一次'
+  if (!valid.length || unclear(candidates)) {
+    hint.textContent = copy.again
     return
   }
-  if (uncertain(candidates) || valid[0] !== candidates[0]) {
-    notice(
-      '你读的是哪个音？',
-      valid
-        .slice(0, 4)
-        .map((x) => `<button class="py" data-open="${x.key}">${paint(x.key)}</button>`)
-        .join(''),
-    )
+  const low = uncertain(candidates) || valid[0] !== candidates[0]
+  if (low && valid.length < 2) {
+    hint.textContent = copy.again
     return
   }
-  const start = mic.getBoundingClientRect()
-  select(syllables[0], undefined, base(syllables[0]))
-  fly(syllables[0], start)
+  const start = mic.getBoundingClientRect(),
+    best = valid[0].key
+  select(best, undefined, base(best))
+  if (low)
+    others.innerHTML = valid
+      .slice(1, 4)
+      .map((c) => `<button class="py" data-open="${c.key}">${paint(c.key)}</button>`)
+      .join('')
+  fly(best, start)
+  pronounce(best, true)
 }
 function cancel() {
   active?.stop()
   active = undefined
   document.body.classList.remove('listening')
   mic.style.removeProperty('--level')
-  hint.textContent = document.body.classList.contains('home') ? '点一下，读拼音' : ''
+  hint.textContent = ''
 }
 async function record() {
   if (active) return active.stop()
   if (failed) return init()
   if (!ready) return
   document.body.classList.add('listening')
-  hint.textContent = '我在听'
+  hint.textContent = copy.listening
+  others.innerHTML = ''
   const recording = (active = listen({ onLevel: (x) => mic.style.setProperty('--level', String(x)) }))
   try {
     const r = await recording.result
@@ -342,8 +369,8 @@ async function record() {
         .then((p) => p.state === 'denied')
         .catch(() => false))
     notice(
-      denied ? '请在网站设置里允许使用麦克风' : '麦克风没打开，再试一次',
-      '<button data-retry>再试一次</button><button data-manual>自己拼</button>',
+      denied ? copy.permission : copy.error,
+      `<button data-retry>${copy.retry}</button><button data-manual>${copy.spell}</button>`,
     )
   }
 }
@@ -362,7 +389,8 @@ document.addEventListener('click', (e) => {
   const d = b.dataset
   if (b.id === 'home') setHash('')
   else if (b.id === 'spell' || 'manual' in d) setHash('spell')
-  else if (d.guide) guide(contrasts(d.guide)[0])
+  else if (b === compare) void player.play(...comparison(rows, key).map(syllablePath))
+  else if (d.guide) guide(d.guide)
   else if (d.kind) guide(d.kind)
   else if ('close' in d) dialog.close()
   else if ('retry' in d) {
@@ -385,13 +413,10 @@ document.addEventListener('click', (e) => {
     select(d.open, d.letter || undefined, base(d.open))
     pronounce(d.open)
     $('.chosen')?.focus({ preventScroll: true })
-  } else if ('head' in d) {
-    spell(d.head)
-    $('.options:nth-child(2) button')?.focus()
-  } else if (d.final) {
-    spell(initial(d.final), d.final)
-    $('.options:nth-child(3) button')?.focus()
-  } else if (d.audio) play(d.audio)
+  } else if (d.head !== undefined) choose('head', d.head)
+  else if (d.final) choose('final', d.final)
+  else if (d.number) choose('number', d.number)
+  else if (d.audio) void player.play(d.audio)
 })
 window.onpopstate = () => {
   cancel()
@@ -412,8 +437,8 @@ function network() {
     status.textContent = navigator.onLine
       ? ''
       : navigator.serviceWorker?.controller
-        ? '离线可用'
-        : '已断网'
+        ? copy.offline
+        : copy.disconnected
 }
 window.ononline = window.onoffline = network
 async function init() {
@@ -421,24 +446,46 @@ async function init() {
   mic.disabled = true
   try {
     if (!dict) {
-      dict = await (await fetch(root + 'data/dict.json')).json()
+      const [data, media] = await Promise.all(
+        ['dict', 'audio'].map(async (name) => (await fetch(root + 'data/' + name + '.json')).json()),
+      )
+      dict = data
+      player.media = new Set(media)
+      for (const [k, item] of Object.entries(dict.syllables)) {
+        const pictured = (c: string) => Number(!!dict.entries[c + '|' + k]?.pic)
+        item.c.sort((a, b) => pictured(b) - pictured(a))
+      }
       bases = new Set(Object.keys(dict.syllables).map(base))
       words = wordIndex(dict)
       render()
     }
     await load(
-      (p) => (status.textContent = p >= 0.91 ? '正在准备…' : '下载语音包 ' + Math.floor(p * 100) + '%'),
+      (p) =>
+        (status.textContent =
+          p >= 0.91 ? copy.preparing : copy.download + ' ' + Math.floor(p * 100) + '%'),
     )
     ready = true
     network()
   } catch (e) {
     console.error(e)
     failed = true
-    status.textContent = '下载没完成，点麦克风重试'
+    status.textContent = copy.failed
   }
   mic.disabled = false
 }
 resetMic()
 void init()
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
-  void navigator.serviceWorker.register(root + 'sw.js')
+document.addEventListener('contextmenu', (e) => e.preventDefault())
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker
+  let controlled = !!sw.controller
+  sw.addEventListener('controllerchange', () => {
+    if (controlled) location.reload()
+    controlled = true
+  })
+  void sw.register(root + 'sw.js', { updateViaCache: 'none' }).then((reg) => {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && navigator.onLine) void reg.update().catch(() => {})
+    })
+  })
+}
