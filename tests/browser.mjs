@@ -532,13 +532,16 @@ function checkLayout() {
     while (tree.nextNode()) {
       const range = new Range()
       range.selectNodeContents(tree.currentNode)
-      for (const r of range.getClientRects())
+      // 拼音字体上下自带空白，只量字本身的高度。
+      const size = parseFloat(getComputedStyle(tree.currentNode.parentElement).fontSize)
+      for (const r of range.getClientRects()) {
+        const blank = Math.max(0, (r.height - size) / 2)
         if (
           r.width &&
           (r.left < box.left - 1 ||
             r.right > box.right + 1 ||
-            r.top < box.top - 1 ||
-            r.bottom > box.bottom + 1)
+            r.top + blank < box.top - 1 ||
+            r.bottom - blank > box.bottom + 1)
         )
           problems.push([
             name,
@@ -547,6 +550,7 @@ function checkLayout() {
             r.top - box.top,
             box.bottom - r.bottom,
           ])
+      }
     }
     for (const other of buttons.slice(0, i)) {
       const r = clipped(other),

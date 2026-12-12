@@ -1535,6 +1535,9 @@ body {
 .detail .exp rt {
   font-size: 14px;
 }
+.detail .exp {
+  padding-top: 12px;
+}
 .detail .words {
   flex-wrap: nowrap;
 }
@@ -1624,6 +1627,12 @@ body {
   }
   .detail .word {
     padding-inline: 2px;
+  }
+  .detail .word svg {
+    display: none;
+  }
+  .words .word ruby {
+    margin-inline: 2px;
   }
   .detail .exp {
     font-size: 22px;
