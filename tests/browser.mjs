@@ -1,3 +1,4 @@
+import { checkEntries } from './layout.mjs'
 import { chromium } from 'playwright'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -49,6 +50,31 @@ try {
     await page.screenshot({ path: resolve(dir, name + '.png') })
   }
   await page.addInitScript(() => {
+    window.hints = []
+    window.startTime = performance.now()
+    new MutationObserver(() => {
+      const hint = document.querySelector('#hint')
+      if (hint?.textContent) window.hints.push([performance.now() - window.startTime, hint.textContent])
+    }).observe(document, { childList: true, subtree: true })
+    // 真实识别照常运行，只在指定用例中替换声学模型的候选概率。
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args)
+        if (!navigator.onLine) {
+          const post = this.postMessage.bind(this)
+          this.postMessage = (msg, ...args) =>
+            msg.url ? setTimeout(() => post(msg, ...args), 350) : post(msg, ...args)
+        }
+        this.addEventListener('message', ({ data }) => {
+          if (window.scores && data.result)
+            data.result = {
+              syllables: ['shi1'],
+              words: [],
+              candidates: window.scores.map((p, i) => ({ key: ['shi1', 'si1', 'shi2', 'si4'][i], p })),
+            }
+        })
+      }
+    }
     window.played = []
     window.overlaps = []
     const original = HTMLMediaElement.prototype.play
@@ -72,13 +98,39 @@ try {
         (r) => decodeURI(r.url).split('/pinyin-dict/')[1],
       )
     })
+  let release
+  const hold = new Promise((resolve) => {
+    release = resolve
+  })
   await context.route(
     files['tokens.txt'].url,
-    (r) => r.fulfill({ body: 'bad', headers: { 'Access-Control-Allow-Origin': '*' } }),
+    async (r) => {
+      await hold
+      await r.fulfill({ body: 'bad', headers: { 'Access-Control-Allow-Origin': '*' } })
+    },
     { times: 1 },
   )
   await page.goto(url)
-  await page.click('#status button')
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#hint').textContent.includes('正在下载') &&
+      parseInt(document.querySelector('#mic').style.getPropertyValue('--progress')) > 0,
+  )
+  await shot('downloading')
+  release()
+  await page.waitForSelector('#hint button')
+  assert(await page.isDisabled('#mic'))
+  assert.match(await page.innerText('#hint'), /下载没完成/)
+  assert(await page.evaluate(() => window.hints.some(([, t]) => t.includes('正在下载'))))
+  assert(
+    await page.evaluate(() =>
+      getComputedStyle(document.querySelector('#mic'), '::before').backgroundImage.includes(
+        'conic-gradient',
+      ),
+    ),
+  )
+  await shot('failed')
+  await page.click('#hint button')
   await page.waitForFunction(
     () =>
       document.querySelector('#status').textContent === '' && !document.querySelector('#mic').disabled,
@@ -119,6 +171,7 @@ try {
   assert(!first.some((x) => /^audio\/(word|exp)\//.test(x)))
   await page.click('#mic')
   await page.waitForSelector('.listening')
+  assert.equal(await page.innerText('#hint'), '我在听')
   await shot('listening')
   await page.waitForURL('**/#/shi1/*', { timeout: 9000 })
   await page.waitForSelector('.chosen[data-key="shi1"]')
@@ -153,7 +206,13 @@ try {
   await page.reload()
   await page.waitForSelector('#mic:enabled')
   assert.equal(await page.innerText('#status'), '离线可用')
+  assert(await page.evaluate(() => window.hints.some(([, t]) => t.includes('正在准备'))))
   assert(await page.evaluate(() => crossOriginIsolated))
+  assert(
+    await page.evaluate(() =>
+      window.hints.every(([ms, t]) => !t.includes('下载') && (!t.includes('正在准备') || ms >= 300)),
+    ),
+  )
   await page.click('.word[data-audio]')
   await page.waitForFunction(() => window.played.length > 0, null, { timeout: 3000 })
   assert.equal((await recorded())[0], 'word/老师-lǎo-shī.mp3')
@@ -164,6 +223,40 @@ try {
   await page.waitForSelector('.grid')
   await page.waitForTimeout(220)
   await shot('offline')
+  async function hear(selector, ...expected) {
+    await page.evaluate(() => {
+      window.played = []
+    })
+    await page.click(selector)
+    await page.waitForFunction((n) => window.played.length >= n, expected.length, { timeout: 4000 })
+    assert.deepEqual(await recorded(), expected)
+  }
+  for (const target of ['.grid', '.picture [data-read]'])
+    await hear(target, 'syl/shi1.mp3', 'word/老师-lǎo-shī.mp3')
+  await page.goto(url + '#/shen1')
+  await hear('[data-row="shen"] [data-guide="sh"]', 'syl/shen1.mp3')
+  assert.deepEqual(
+    await page.locator('[data-kind]').evaluateAll((bs) => bs.map((b) => b.dataset.kind)),
+    ['sh', 's', '-n', 'ng'],
+  )
+  await shot('mouth-pairs')
+  await hear('[data-kind="s"]', 'syl/sen1.mp3')
+  await hear('[data-kind="ng"]', 'syl/seng1.mp3')
+  await hear('.diagram', 'syl/seng1.mp3')
+  await page.mouse.click(8, 8)
+  assert.equal(await page.locator('dialog[open]').count(), 0)
+  await page.click('#spell')
+  await page.click('[data-final="er"]')
+  await page.click('[data-number="2"]')
+  await page.waitForSelector('.chosen[data-key="er2"]')
+  await page.click('#spell')
+  await page.click('[data-final="ang"]')
+  await page.click('[data-number="3"]')
+  await page.waitForSelector('.needed [data-head="zh"]:enabled')
+  await shot('spell-reminder')
+  await page.click('[data-number="3"]')
+  assert.equal(await page.locator('.needed').count(), 0)
+  await page.click('#home')
   await page.click('#spell')
   await page.click('[data-head="zh"]')
   assert(await page.isDisabled('[data-final="in"]'))
@@ -200,12 +293,47 @@ try {
   assert.equal(await page.innerText('.grid'), '师')
   await shot('silent')
   await page.evaluate(() => {
+    window.scores = [0.38, 0.32, 0.2, 0.1]
+  })
+  await page.click('#mic')
+  await page.waitForSelector('#others [aria-pressed=true]')
+  for (const k of ['si1', 'shi1']) {
+    await page.click('#others [data-open="' + k + '"]')
+    assert.equal(await page.locator('#others button').count(), 4)
+    assert.equal(await page.getAttribute('#others [aria-pressed=true]', 'data-open'), k)
+  }
+  await shot('candidates')
+  await page.evaluate(() => {
+    window.scores = [0.15, 0.14, 0.13, 0.12]
+  })
+  await page.click('#mic')
+  assert.equal(await page.locator('#others button').count(), 0)
+  await page.waitForFunction(() => document.querySelector('#hint').textContent === '没听清，再读一次')
+  await shot('unclear')
+  await page.evaluate(() => {
+    window.scores = [0.38, 0.32, 0.2, 0.1]
+  })
+  await page.click('#mic')
+  await page.waitForSelector('#others button')
+  await page.click('#home')
+  assert.equal(await page.locator('#others button').count(), 0)
+  await page.goto(url + '#/shi1')
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException('test', 'NotFoundError')
+    }
+  })
+  await page.click('#mic')
+  assert.equal(await page.innerText('dialog[open] h2'), '麦克风暂时用不了')
+  await page.mouse.click(5, 5)
+  await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       throw new DOMException('test', 'NotAllowedError')
     }
   })
   await page.click('#mic')
   await page.waitForSelector('dialog[open]')
+  assert.equal(await page.innerText('dialog h2'), '还没允许用麦克风，请大人在浏览器设置里打开')
   await shot('denied')
   await page.keyboard.press('Escape')
   const failures = []
@@ -258,6 +386,12 @@ try {
         })
         if (dict.syllables[path]?.c.length)
           assert.equal(await page.innerText('.grid'), dict.syllables[path].c[0])
+        if (name === 'word') {
+          await page.waitForFunction(() => document.querySelector('.wordpage img')?.naturalWidth)
+          assert((await page.locator('.wordpage img').boundingBox()).width >= 100)
+        }
+        if (name === 'spell') assert.equal(await page.innerText('[data-head=""]'), '无声母')
+        if (name === 'home') assert((await page.locator('#spell').boundingBox()).y >= 8)
         await shot(name + suffix)
         const box = await page.locator('#mic').boundingBox()
         assert(Math.abs(box.x + box.width / 2 - width / 2) < 1)
@@ -348,6 +482,7 @@ try {
   assert.deepEqual(errors, [])
 
   assert.deepEqual(failures, [])
+  await checkEntries(browser, url)
   console.log('六种尺寸、深浅色和 20 字横滑通过')
 } finally {
   await browser.close()

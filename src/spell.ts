@@ -55,7 +55,7 @@ export function manual(keys: string[], selection: Selection, contour: (i: number
   const sort = (items: string[], list: string[]) =>
     [...new Set(items)].sort((a, b) => list.indexOf(a) - list.indexOf(b))
   function group(field: keyof Selection, values: (string | number)[], label: string) {
-    return `<section class="options"><h2>${label}</h2><div>${values
+    return `<section class="options ${field === 'head' && selection.head === undefined && selection.final && selection.number ? 'needed' : ''}"><h2>${label}</h2><div>${values
       .map((v) => {
         const option = { ...selection, [field]: v }
         const selected = selection[field] === v

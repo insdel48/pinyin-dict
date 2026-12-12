@@ -35,8 +35,7 @@ let dict: Dict,
   char = '',
   anchor = '',
   rows: string[] = [],
-  ready = false,
-  failed = false
+  ready = false
 let active: ReturnType<typeof listen> | undefined, flight: Animation | undefined
 const syl = (k: string) => (Object.hasOwn(dict.syllables, k) ? dict.syllables[k] : undefined)
 function ruby(text: string, p: string) {
@@ -87,14 +86,14 @@ function board() {
 function detail() {
   const entry = dict.entries[char + '|' + key]
   if (!entry && char)
-    return `<div class="hero solo"><div class="grid">${char}</div><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button></div>`
+    return `<div class="hero solo"><button class="grid" data-read>${char}</button><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button></div>`
   if (!entry)
     return `<button class="py solo" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>`
   const { pic, w, e, ep } = entry
   return `<div class="letters">${syl(key)!
     .c.map((c) => `<button data-char="${c}" aria-pressed="${c === char}">${c}</button>`)
     .join('')}</div>
- <div class="hero"><div class="grid">${char}</div><div class="picture"><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>${pic ? `<img alt="${char}" src="${root}pics/${pic}.webp">` : ''}</div></div>
+ <div class="hero"><button class="grid" data-read>${char}</button><div class="picture"><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>${pic ? `<button data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}</div></div>
  <div class="words">${w
    .slice(0, 3)
    .map(([word, p]) => speech('audio/word/' + wordKey(word, p) + '.mp3', ruby(word, p), 'word'))
@@ -169,17 +168,19 @@ function fitDetail() {
     chosen.offsetLeft + chosen.offsetWidth > rail.scrollLeft + rail.clientWidth
   )
     rail.scrollLeft = chosen.offsetLeft
-  const panel = $('.detail'),
-    exp = $('.exp')
+  const exp = $('.exp')
+  const terms = $('.words')
+  const phone = matchMedia('(max-width:600px)').matches
+  const landscape = matchMedia('(min-width:901px) and (orientation:landscape)').matches
+  const hero = $('.hero')
+  const min = landscape ? 114 : phone ? 128 : hero.querySelector('img') ? 216 : 192
   exp.style.removeProperty('font-size')
-  if (matchMedia('(min-width:901px) and (orientation:landscape)').matches) {
-    for (
-      let size = 27;
-      size >= 18 && exp.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom - 5;
-      size--
-    )
-      exp.style.fontSize = size + 'px'
-  }
+  const buttons = Array.from(terms.querySelectorAll<HTMLElement>('.word'))
+  buttons.forEach((b) => b.style.removeProperty('font-size'))
+  for (let size = 24; size >= 16 && terms.scrollWidth > terms.clientWidth; size--)
+    buttons.forEach((b) => (b.style.fontSize = size + 'px'))
+  for (let size = landscape ? 27 : phone ? 21 : 31; size >= 16 && hero.clientHeight < min; size--)
+    exp.style.fontSize = size + 'px'
 }
 window.addEventListener('resize', fitDetail)
 document.fonts.addEventListener('loadingdone', fitDetail)
@@ -221,10 +222,11 @@ function spell() {
 function choose(field: keyof Selection, value: string) {
   const v = field === 'number' ? Number(value) : value
   selection = { ...selection, [field]: selection[field] === v ? undefined : v }
-  const { head, final, number } = selection
-  if (head !== undefined && final && number) {
-    const k = Object.keys(dict.syllables).find((x) => matches(split(x), selection))
-    if (k) {
+  const { final, number } = selection
+  if (final && number) {
+    const legal = Object.keys(dict.syllables).filter((x) => matches(split(x), selection))
+    if (legal.length === 1) {
+      const k = legal[0]
       select(k, undefined, base(k))
       pronounce(k)
       return
@@ -265,7 +267,12 @@ function render() {
   backWord.textContent = phrase?.word ?? ''
   document.body.className = mode
   compare.hidden = mode !== 'result'
-  others.innerHTML = ''
+  if (mode !== 'result') others.replaceChildren()
+  else
+    for (const b of others.querySelectorAll('button')) {
+      b.setAttribute('aria-pressed', String(b.dataset.open === page))
+      if (b.dataset.open === page) b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
   if (mode !== 'result' || !$('.board')) window.scrollTo(0, 0)
   if (mode === 'result') resultPage(page, c)
   else if (mode === 'manual') {
@@ -273,16 +280,36 @@ function render() {
     spell()
   } else if (mode === 'phrase') wordPage(c.split('-').filter((k) => /^[a-z]+[1-5]$/.test(k)))
   else home()
-  hint.textContent = mode === 'home' ? copy.prompt : ''
+  if (ready) hint.textContent = mode === 'home' ? copy.prompt : ''
   if (before) flight = moveFrom(mic, before)
 }
-let kind = ''
+let kind = '',
+  guideRow = ''
+function readGuide() {
+  const k = [key.at(-1), '1', '2', '3', '4']
+    .map((t) => guideRow + t)
+    .find((x) => player.media.has(syllablePath(x)))
+  if (k) void player.play(syllablePath(k))
+}
 function guide(k: string) {
   const change = dialog.open
 
-  const options = [...new Set(rows.flatMap(contrasts))].filter((x) => tip(x))
+  const options = [...new Set(rows.flatMap(contrasts))].sort(
+    (a, b) => Number(['-n', 'ng'].includes(a)) - Number(['-n', 'ng'].includes(b)),
+  )
+  if (change && !contrasts(guideRow).includes(k)) {
+    const before = contrasts(guideRow)
+    guideRow = rows
+      .filter((r) => contrasts(r).includes(k))
+      .sort(
+        (a, b) =>
+          contrasts(b).filter((v) => before.includes(v)).length -
+          contrasts(a).filter((v) => before.includes(v)).length,
+      )[0]
+  }
+  readGuide()
   dialog.innerHTML = `<button class="close" aria-label="${copy.close}" data-close>×</button>
- <div class="diagram">${mouth(k, change ? kind : k, true)}</div><h2>${tip(k)[1]}</h2>
+ <button class="diagram" data-repeat aria-label="${tip(k)[0]}">${mouth(k, change ? kind : k, true)}</button><h2>${tip(k)[1]}</h2>
  <div class="choices">${options.map((x) => `<button class="${x === k ? 'chosen' : ''}" data-kind="${x}">${tip(x)[0]}</button>`).join('')}</div>`
   kind = k
   if (!change) dialog.showModal()
@@ -301,7 +328,7 @@ function show(r: Result) {
   const { syllables, candidates } = r
   if (syllables.length > 1) {
     if (syllables.some((k) => !bases.has(base(k)))) {
-      hint.textContent = copy.again
+      hint.textContent = copy.unclear
       return
     }
     setHash('word/' + syllables.join('-'))
@@ -309,20 +336,23 @@ function show(r: Result) {
   }
   const valid = candidates.filter((x) => syl(x.key))
   if (!valid.length || unclear(candidates)) {
-    hint.textContent = copy.again
+    hint.textContent = copy.unclear
     return
   }
   const low = uncertain(candidates) || valid[0] !== candidates[0]
   if (low && valid.length < 2) {
-    hint.textContent = copy.again
+    hint.textContent = copy.unclear
     return
   }
   const best = valid[0].key
   select(best, undefined, base(best))
   if (low)
     others.innerHTML = valid
-      .slice(1, 4)
-      .map((c) => `<button class="py" data-open="${c.key}">${paint(c.key)}</button>`)
+      .slice(0, 4)
+      .map(
+        (c) =>
+          `<button class="py" aria-pressed="${c.key === best}" data-open="${c.key}">${paint(c.key)}</button>`,
+      )
       .join('')
   pronounce(best, true)
 }
@@ -331,11 +361,11 @@ function cancel() {
   active = undefined
   document.body.classList.remove('listening')
   mic.style.removeProperty('--level')
-  hint.textContent = document.body.classList.contains('home') ? copy.prompt : ''
+  if (ready) hint.textContent = document.body.classList.contains('home') ? copy.prompt : ''
 }
 async function record() {
   if (active) return active.stop()
-  if (failed) return init()
+
   if (!ready) return
   document.body.classList.add('listening')
   hint.textContent = copy.listening
@@ -361,6 +391,12 @@ async function record() {
     )
   }
 }
+dialog.addEventListener('click', (e) => {
+  if (e.target !== dialog) return
+  const r = dialog.getBoundingClientRect()
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+    dialog.close()
+})
 document.addEventListener('pointerdown', silence)
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && active) cancel()
@@ -369,6 +405,7 @@ document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest('button')
   if (!b) return
   silence()
+  if (b.hasAttribute('data-download')) return void init()
   if (b === mic) return void record()
   cancel()
   if (!dict) return
@@ -377,8 +414,12 @@ document.addEventListener('click', (e) => {
   else if (b.id === 'home') setHash('')
   else if (b.id === 'spell' || 'manual' in d) setHash('spell')
   else if (b === compare) void player.play(...comparison(rows, key).map(syllablePath))
-  else if (d.guide) guide(d.guide)
-  else if (d.kind) guide(d.kind)
+  else if ('read' in d) pronounce(key, true)
+  else if ('repeat' in d) readGuide()
+  else if (d.guide) {
+    guideRow = b.closest<HTMLElement>('.row')!.dataset.row!
+    guide(d.guide)
+  } else if (d.kind) guide(d.kind)
   else if ('close' in d) dialog.close()
   else if ('retry' in d) {
     dialog.close()
@@ -436,8 +477,11 @@ function network() {
 }
 window.ononline = window.onoffline = network
 async function init() {
-  failed = false
-  status.textContent = copy.download
+  hint.replaceChildren()
+  const timer = window.setTimeout(() => {
+    if (!hint.textContent) hint.textContent = copy.preparing
+  }, 300)
+  mic.style.setProperty('--progress', '0%')
   mic.disabled = true
   try {
     if (!dict) {
@@ -450,26 +494,22 @@ async function init() {
       words = wordIndex(dict)
       render()
     }
-    await load(
-      (p) =>
-        (status.textContent =
-          p >= 0.91 ? copy.preparing : copy.download + ' ' + Math.floor(p * 100) + '%'),
-    )
+    await load((p, downloading) => {
+      const percent = Math.floor(p * 100) + '%'
+      mic.style.setProperty('--progress', percent)
+      if (downloading) hint.textContent = copy.download + ' ' + percent
+      else if (hint.textContent) hint.textContent = copy.preparing
+    })
     ready = true
+    mic.disabled = false
+    hint.textContent = document.body.classList.contains('home') ? copy.prompt : ''
     network()
   } catch (e) {
     console.error(e)
-    failed = true
-    status.textContent = copy.failed
-    const retry = document.createElement('button')
-    retry.textContent = copy.retry
-    retry.onclick = () => {
-      status.textContent = copy.preparing
-      void init()
-    }
-    status.append(retry)
+    hint.innerHTML = copy.failed + '<button data-download>' + copy.retry + '</button>'
+  } finally {
+    clearTimeout(timer)
   }
-  mic.disabled = false
 }
 void init()
 document.addEventListener('contextmenu', (e) => e.preventDefault())

@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict'
+
+export async function checkEntries(browser, url) {
+  const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce' })
+  await page.route('https://**', (r) => r.abort())
+  await page.goto(url + '#/shi1')
+  await page.waitForSelector('.grid')
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
+  for (const [width, height, min] of [
+    [1152, 620, 14],
+    [800, 1180, 16],
+    [390, 780, 14],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const result = await page.evaluate(async (min) => {
+      const dict = await (await fetch('data/dict.json')).json()
+      const errors = {},
+        sizes = {}
+      const check = (ok, k, why) => {
+        if (!ok) {
+          const group = (errors[why] ??= { count: 0, examples: [] })
+          group.count++
+          if (group.count < 5) group.examples.push(k)
+        }
+      }
+      const rect = (el) => el.getBoundingClientRect()
+      const $ = (s) => document.querySelector(s)
+      for (const id of Object.keys(dict.entries)) {
+        const [c, k] = id.split('|')
+        history.replaceState({}, '', '#/' + k + '/' + c)
+        window.onpopstate()
+        const panel = $('.detail'),
+          box = rect(panel),
+          board = rect($('.board')),
+          exp = $('.exp'),
+          words = $('.words'),
+          grid = $('.grid')
+        const size = getComputedStyle(exp).fontSize
+        sizes[size] = (sizes[size] ?? 0) + 1
+        check(grid.textContent === c, id, 'selection')
+        if (innerWidth === 800) check(box.bottom >= rect($('#dock')).top - 1, id, 'portrait fill')
+        if ($('.picture img') && innerWidth === 1152)
+          check(rect($('.picture img')).width >= 109, id, 'image')
+        if (innerWidth === 800 && $('.picture img'))
+          check(rect($('.picture img')).width >= 149, id, 'image')
+        if ($('.board').dataset.count === '1' && innerWidth > 600) {
+          check(
+            parseFloat(getComputedStyle($('.cell')).fontSize) >= 42 &&
+              parseFloat(getComputedStyle($('.cell .py')).fontSize) >= 34,
+            id,
+            'single row',
+          )
+        }
+        check(
+          document.documentElement.scrollWidth <= innerWidth &&
+            document.documentElement.scrollHeight <= innerHeight,
+          id,
+          'page',
+        )
+        check(
+          box.bottom <= rect($('#dock')).top + 1 &&
+            rect(exp).bottom <= box.bottom &&
+            panel.scrollWidth <= panel.clientWidth + 1,
+          id,
+          'detail',
+        )
+        check(
+          rect(grid).top >= rect($('.letters')).bottom && rect(grid).bottom <= rect(words).top,
+          id,
+          'grid',
+        )
+        check(words.scrollWidth <= words.clientWidth + 1, id, 'terms')
+        for (const el of panel.querySelectorAll('rt'))
+          check(parseFloat(getComputedStyle(el).fontSize) >= min, id, 'ruby')
+        for (const el of panel.querySelectorAll('button,.word,.exp')) {
+          const r = rect(el)
+          check(
+            (r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom && r.top >= box.top) ||
+              el.hasAttribute('data-char'),
+            id,
+            'outside',
+          )
+          check(r.width >= 56 && r.height >= 56, id, 'size')
+          check(
+            el.scrollWidth <= el.clientWidth + 2 && el.scrollHeight <= el.clientHeight + 2,
+            id,
+            'overflow ' + el.className,
+          )
+        }
+        for (const el of document.querySelectorAll('.board button,.hero button')) {
+          if (!el.offsetWidth) continue
+          const r = rect(el)
+          check(r.width >= 56 && r.height >= 56, id, 'button')
+          const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+          while (text.nextNode()) {
+            const range = new Range()
+            range.selectNodeContents(text.currentNode)
+            for (const t of range.getClientRects())
+              if (t.width)
+                check(
+                  t.left >= r.left - 1 &&
+                    t.right <= r.right + 1 &&
+                    t.top >= r.top - 1 &&
+                    t.bottom <= r.bottom + 1,
+                  id,
+                  'text ' + el.className,
+                )
+          }
+        }
+        const picture = $('.picture')
+        check(
+          rect(picture).left >= rect(grid).right - 1 &&
+            rect(picture).top >= rect($('.letters')).bottom &&
+            rect(picture).bottom <= rect(words).top,
+          id,
+          'picture',
+        )
+        check(rect($('.exp rt')).top >= rect(words).bottom - 1, id, 'annotation')
+        check(
+          board.bottom <= box.bottom + 1 && $('.board').scrollWidth <= $('.board').clientWidth + 1,
+          id,
+          'board',
+        )
+      }
+      return { sizes, errors, count: Object.keys(dict.entries).length }
+    }, min)
+    console.log(width, height, JSON.stringify(result))
+    assert.deepEqual(result.errors, {})
+  }
+  await page.close()
+}

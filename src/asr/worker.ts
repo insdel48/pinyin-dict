@@ -10,10 +10,13 @@ async function init(url: string) {
   const cache = await caches.open('speech-sha256')
   const received = new Map<string, number>()
   const total = Object.values(assets).reduce((n, a) => n + a.size, 0)
+  let downloading = false
   const get = (asset: (typeof assets)[keyof typeof assets]) =>
-    download(asset, cache, (n) => {
+    download(asset, cache, (n, network) => {
+      downloading ||= network
       received.set(asset.url, n)
       postMessage({
+        downloading,
         progress: Math.min(0.9, ([...received.values()].reduce((a, b) => a + b, 0) / total) * 0.9),
       })
     })
