@@ -45,7 +45,17 @@ def jobs(data):
     return groups
 
 
+def longest(kind, text):
+    """正常读完最多要几秒。超过的多半夹了杂音或停顿。"""
+    n = len(re.findall("[一-鿿]", text))
+    return 0.35 * n + 1 if kind == "word" else 0.45 * n + 2
+
+
 def accepted(text, expected, heard):
+    # 夹着字母的听写是录音里有杂音。
+    if re.search("[A-Za-z]", heard):
+        return False
+
     def han(s):
         return "".join(re.findall(r"[一-鿿]", s))
 
@@ -62,6 +72,9 @@ def accepted(text, expected, heard):
         return False
     for char, want, got in zip(text, target, heard):
         variants = pinyin(got, style=Style.TONE, heteronym=True)[0]
+        # 哎哟常写作哎呦。
+        if (char, got) == ("哟", "呦"):
+            continue
         if want in variants:
             continue
         # 听写没有声调信息。只对轻声、一和不放宽声调，保留声韵母。
@@ -107,10 +120,10 @@ def generate(tts, asr, kind, text, expected, dest, scratch):
         for part in tts.generate(text=text, voice="Serena", instruct=STYLES[kind],
                                  lang_code="chinese", verbose=False,
                                  # 模型偶尔停不下来，读到允许的最长时间就截住。
-                                 max_tokens=int(12.5 * (1.2 * len(text) + 1.5)) + 8):
+                                 max_tokens=int(12.5 * longest(kind, text)) + 8):
             chunks.append(np.array(part.audio).reshape(-1))
             rate = part.sample_rate
-        if not chunks or sum(map(len, chunks)) > rate * (1.2 * len(text) + 1.5):
+        if not chunks or sum(map(len, chunks)) > rate * longest(kind, text):
             log.append("无声或过长")
             continue
         wav = scratch / "raw.wav"
@@ -145,12 +158,38 @@ def generate(tts, asr, kind, text, expected, dest, scratch):
     return False, log
 
 
+def join(pinyin, dest, scratch):
+    """听写核对始终不过的词，用已核对的真人单字录音按变调拼成。"""
+    from pypinyin.contrib.tone_convert import to_tone3
+
+    keys = [to_tone3(p, v_to_u=False, neutral_tone_with_five=True) for p in pinyin.split()]
+    said = [k[:-1] + "2" if k[-1] == "3" and after[-1:] == "3" else k
+            for k, after in zip(keys, keys[1:] + [""])]
+    files = [ROOT / "public/audio/syl" / (k + ".mp3") for k in said]
+    trim = "silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.02"
+    parts = "".join(f"[{i}:a]{trim},areverse,{trim},areverse,atempo=1.12,apad=pad_dur=0.04[a{i}];"
+                    for i in range(len(files)))
+    graph = parts + "".join(f"[a{i}]" for i in range(len(files))) + f"concat=n={len(files)}:v=0:a=1"
+    inputs = [x for f in files for x in ("-i", str(f))]
+    run = lambda tail, out: subprocess.run(
+        ["ffmpeg", "-nostats", "-y", *inputs, "-filter_complex", graph + tail, *out],
+        capture_output=True, text=True, check=True).stderr
+    log = run(",loudnorm=print_format=json", ["-f", "null", "-"])
+    gain = -15.5 - float(json.loads(log[log.rfind("{"):log.rfind("}") + 1])["input_i"])
+    out = scratch / "join.mp3"
+    run(f",volume={gain}dB,alimiter=limit=0.84:level=0:latency=1",
+        ["-ac", "1", "-ar", "24000", "-b:a", "32k", str(out)])
+    out.replace(dest)
+    return said
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", action="store_true")
     parser.add_argument("--dict", type=Path)
     parser.add_argument("--only-missing", action="store_true")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--join", action="store_true", help="没录成的词改用单字录音拼")
     parser.add_argument("--shard", default="1/1")
     args = parser.parse_args()
     if not re.fullmatch(r"[1-9]\d*/[1-9]\d*", args.shard):
@@ -175,6 +214,13 @@ def main():
     todo.sort(key=lambda job: str(job[3].relative_to(ROOT)) in failed)
     print(f"{args.shard} 待生成 {len(todo)} 条", flush=True)
     if not todo:
+        return
+    if args.join:
+        WORK.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+            for kind, text, expected, dest in todo:
+                if kind == "word":
+                    print(text, *join(expected, dest, Path(tmp)), flush=True)
         return
     start = time.monotonic()
     from mlx_audio.stt.utils import load_model as load_stt
