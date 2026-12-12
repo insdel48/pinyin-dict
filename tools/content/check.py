@@ -6,6 +6,7 @@ from mutagen.mp3 import MP3
 from pypinyin import pinyin, Style
 from pypinyin.contrib.tone_convert import to_tone, to_normal
 from build import HERE, PUBLIC, AUDIO, DICT, selection, tones, read_json, build
+from readings import failures
 
 @lru_cache(None)
 def readings(c):
@@ -63,6 +64,8 @@ def check(data,partial=False):
         if 'pic' in row:
             require((PUBLIC/'pics'/(row['pic']+'.webp')).is_file(),key,'缺图片')
     require(data==build(),'请重新生成 dict.json')
+    for s,c,want,got in failures():
+        require(False,s,c,'应读',want,'标成了',got)
     return errors
 
 if __name__=='__main__':

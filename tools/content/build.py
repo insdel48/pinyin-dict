@@ -16,6 +16,7 @@ def tones():
 
 from pypinyin import Style, lazy_pinyin
 from pypinyin.contrib.tone_convert import to_tone
+from readings import fix
 
 def selection():
     return dict(row.split() for row in (HERE/'selection.txt').read_text().splitlines())
@@ -28,7 +29,7 @@ def read_json(path):
         return obj
     return json.loads(path.read_text(), object_pairs_hook=unique)
 
-def annotate(s):
+def annotate(s, sentence=False):
     result = lazy_pinyin(s, style=Style.TONE, errors=list)
     for i,c in enumerate(s):
         if c in '一不':
@@ -36,7 +37,7 @@ def annotate(s):
     for phrase, value in OVERRIDES.items():
         for m in re.finditer(phrase,s):
             result[m.start():m.end()] = value.split()
-    return ' '.join(result)
+    return ' '.join(fix(s, result)) if sentence else ' '.join(result)
 
 OVERRIDES = {
     '妈妈':'mā ma','爸爸':'bà ba','姐姐':'jiě jie','哥哥':'gē ge','弟弟':'dì di',
@@ -58,7 +59,7 @@ def build():
                 raise ValueError(f'{path} {key}')
             words, e, *ep = data
             w = [word if isinstance(word,list) else [word,annotate(word)] for word in words]
-            row = dict(w=w,e=e,ep=ep[0] if ep else annotate(e))
+            row = dict(w=w,e=e,ep=ep[0] if ep else annotate(e, True))
             pic = pictures.get(key,pictures.get(c))
             if pic:
                 row['pic'] = Path(pic).stem.removesuffix('_3d')
