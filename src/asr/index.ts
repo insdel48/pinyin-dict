@@ -12,7 +12,10 @@ let current:
       reject: (e: Error) => void
     }
   | undefined
-export function load(onProgress: (p: number, downloading: boolean) => void) {
+export function load(
+  onProgress: (p: number, downloading: boolean) => void,
+  dictionary?: { words: Map<string, string[]>; keys: string[] },
+) {
   return (loading ??= new Promise<void>((resolve, reject) => {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     const fail = (e: Error) => {
@@ -35,7 +38,7 @@ export function load(onProgress: (p: number, downloading: boolean) => void) {
         current = undefined
       }
     }
-    worker.postMessage({ url: new URL(import.meta.env.BASE_URL, location.origin).href })
+    worker.postMessage({ dictionary, url: new URL(import.meta.env.BASE_URL, location.origin).href })
   }))
 }
 document.addEventListener('visibilitychange', () => {

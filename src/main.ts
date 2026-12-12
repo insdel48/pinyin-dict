@@ -1,4 +1,4 @@
-import './style.css'
+import { connect, firstFetch } from './offline'
 import { motion, duration, moveFrom } from './motion'
 import { listen, load } from './asr'
 import { unclear, uncertain, type Result } from './asr/decode'
@@ -17,14 +17,9 @@ const main = $('main'),
   dialog = $<HTMLDialogElement>('dialog')
 const compare = $<HTMLButtonElement>('#compare'),
   others = $('#others')
-document.title = copy.title
-$('#home').append(copy.title)
 $('#home').ariaLabel = copy.home
-$('#spell').textContent = copy.spell
 mic.ariaLabel = copy.mic
 const root = import.meta.env.BASE_URL
-const icon =
-  '<svg viewBox="0 0 64 64" width="56%" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"><rect x="22" y="5" width="20" height="35" rx="10" fill="currentColor"/><path d="M13 29a19 19 0 0 0 38 0M32 48v10m-10 0h20"/></svg>'
 const speaker =
   '<svg width="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-5v16l-5-5H3zm13-1q4 4 0 8m3-11q7 7 0 14"/></svg>'
 compare.innerHTML = speaker + copy.compare
@@ -235,15 +230,6 @@ function choose(field: keyof Selection, value: string) {
   spell()
   main.querySelector<HTMLButtonElement>(`[data-${field}="${value}"]`)?.focus({ preventScroll: true })
 }
-function home() {
-  main.innerHTML = ''
-  $('#examples').innerHTML = copy.examples
-    .map(
-      (pair) =>
-        `<div>${pair.map(([c, k]) => `<button data-open="${k}" data-letter="${c}"><span>${c}</span><span class="py">${paint(k)}</span></button>`).join('')}</div>`,
-    )
-    .join('')
-}
 function render() {
   silence()
   if (dialog.open) dialog.close()
@@ -279,7 +265,7 @@ function render() {
     selection = {}
     spell()
   } else if (mode === 'phrase') wordPage(c.split('-').filter((k) => /^[a-z]+[1-5]$/.test(k)))
-  else home()
+  else main.replaceChildren()
   if (ready) hint.textContent = mode === 'home' ? copy.prompt : ''
   if (before) flight = moveFrom(mic, before)
 }
@@ -319,7 +305,6 @@ function notice(text: string, buttons = '') {
   dialog.innerHTML = `<button class="close" aria-label="${copy.close}" data-close>×</button><h2>${text}</h2><div class="choices">${buttons}</div>`
   dialog.showModal()
 }
-mic.innerHTML = icon
 function show(r: Result) {
   if ('silent' in r) {
     hint.textContent = copy.again
@@ -477,16 +462,16 @@ function network() {
 }
 window.ononline = window.onoffline = network
 async function init() {
-  hint.replaceChildren()
+  if (hint.querySelector('button')) hint.replaceChildren()
   const timer = window.setTimeout(() => {
-    if (!hint.textContent) hint.textContent = copy.preparing
+    if (!hint.textContent || hint.textContent === copy.prompt) hint.textContent = copy.preparing
   }, 300)
   mic.style.setProperty('--progress', '0%')
   mic.disabled = true
   try {
     if (!dict) {
       const [data, media] = await Promise.all(
-        ['dict', 'audio'].map(async (name) => (await fetch(root + 'data/' + name + '.json')).json()),
+        ['dict', 'audio'].map(async (name) => (await firstFetch('data/' + name + '.json')).json()),
       )
       dict = data
       player.media = new Set(media)
@@ -494,13 +479,20 @@ async function init() {
       words = wordIndex(dict)
       render()
     }
-    await load((p, downloading) => {
-      const percent = Math.floor(p * 100) + '%'
-      mic.style.setProperty('--progress', percent)
-      if (downloading) hint.textContent = copy.download + ' ' + percent
-      else if (hint.textContent) hint.textContent = copy.preparing
-    })
+    document
+      .querySelectorAll<HTMLButtonElement>('#examples button,#spell')
+      .forEach((b) => (b.disabled = false))
+    await load(
+      (p, downloading) => {
+        const percent = Math.floor(p * 100) + '%'
+        mic.style.setProperty('--progress', percent)
+        if (downloading) hint.textContent = copy.download + ' ' + percent
+        else if (hint.textContent && hint.textContent !== copy.prompt) hint.textContent = copy.preparing
+      },
+      { words, keys: Object.keys(dict.syllables) },
+    )
     ready = true
+    resume()
     mic.disabled = false
     hint.textContent = document.body.classList.contains('home') ? copy.prompt : ''
     network()
@@ -511,18 +503,9 @@ async function init() {
     clearTimeout(timer)
   }
 }
+const resume = connect(
+  () => !!active || player.playing,
+  () => ready,
+)
 void init()
 document.addEventListener('contextmenu', (e) => e.preventDefault())
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const sw = navigator.serviceWorker
-  let controlled = !!sw.controller
-  sw.addEventListener('controllerchange', () => {
-    if (controlled) location.reload()
-    controlled = true
-  })
-  void sw.register(root + 'sw.js', { updateViaCache: 'none' }).then((reg) => {
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && navigator.onLine) void reg.update().catch(() => {})
-    })
-  })
-}

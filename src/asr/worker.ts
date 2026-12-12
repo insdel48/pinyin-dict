@@ -5,8 +5,11 @@ import { configure, createModel } from './model'
 import { wordIndex, type Dict } from '../data/keys'
 type Factory = Awaited<ReturnType<typeof createModel>>
 let factory: Factory, stream: ReturnType<Factory>
-async function init(url: string) {
-  const dict: Dict = await (await fetch(url + 'data/dict.json')).json()
+async function init(url: string, dictionary?: { words: Map<string, string[]>; keys: string[] }) {
+  if (!dictionary) {
+    const dict: Dict = await (await fetch(url + 'data/dict.json')).json()
+    dictionary = { words: wordIndex(dict), keys: Object.keys(dict.syllables) }
+  }
   const cache = await caches.open('speech-sha256')
   const received = new Map<string, number>()
   const total = Object.values(assets).reduce((n, a) => n + a.size, 0)
@@ -32,8 +35,8 @@ async function init(url: string) {
   factory = await createModel(
     [encoder, decoder, joiner].map((b) => new Uint8Array(b)),
     new TextDecoder().decode(tokens),
-    wordIndex(dict),
-    Object.keys(dict.syllables),
+    dictionary.words,
+    dictionary.keys,
   )
   postMessage({ progress: 1 })
 }
@@ -41,7 +44,7 @@ let queue = Promise.resolve()
 self.onmessage = ({ data }) => {
   queue = queue
     .then(async () => {
-      if (data.url) return init(data.url)
+      if (data.url) return init(data.url, data.dictionary)
       if (data.begin) stream = factory()
       if (data.pcm) await stream.push(data.pcm)
       if (data.peek) postMessage({ id: data.id, revision: data.revision, ...(await stream.peek()) })

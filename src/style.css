@@ -1,11 +1,3 @@
-@font-face {
-  font-family: Wen;
-  src: url(/fonts/wen.woff2);
-}
-@font-face {
-  font-family: Andika;
-  src: url(/fonts/andika.woff2);
-}
 :root {
   color-scheme: light dark;
   --bg: #eef5f3;
@@ -1710,4 +1702,16 @@ body {
   .hero:not(.solo):has(img) .grid {
     font-size: min(78cqh, 30cqw, 180px);
   }
+}
+
+.home #hint {
+  height: 1.4em;
+  display: flex;
+  align-items: center;
+}
+.home #examples button {
+  line-height: 1.2;
+}
+body:not(.home) #hint:has(.prompt) {
+  visibility: hidden;
 }

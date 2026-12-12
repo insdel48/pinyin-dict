@@ -11,6 +11,9 @@ export class Player {
   private finish?: () => void
   media = new Set<string>()
   constructor(private blocked: () => boolean) {}
+  get playing() {
+    return !!this.audio
+  }
   stop() {
     this.audio?.pause()
     this.audio = undefined

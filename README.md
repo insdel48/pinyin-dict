@@ -58,7 +58,9 @@ uv pip install --target tools/voice/.deps pypinyin==0.55.0
 
 首次打开会从 [npmmirror](https://registry.npmmirror.com/onnxruntime-web/1.23.2/files/dist/ort-wasm-simd-threaded.wasm) 下载 ONNX Runtime Web 1.23.2 的 WASM，从[魔搭](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20) 下载版本 `541d04e28be57efc6fdf46a341da09e043a37b52` 的 encoder、decoder、joiner 和词表。采用 chunk 16、left 64，encoder 和 joiner 为 int8。下载地址和 SHA-256 见 `src/asr/files.json`。识别线程校验通过后才写入浏览器 Cache Storage，失败可点「再试一次」。发布包不包含这五个文件。
 
-生产版在后台预存界面、字库、图片和音节读音。首次联网加载完语音包并完成离线缓存后可断网重开。词语和解释只保留听过的录音。重新打开或切回页面时会检查版本，新版准备好后自动切换。
+首次打开时先显示首页，同时加载字库、音频清单和字体。生产版装好界面和字库、下载完识别文件后就能断网重开并识别。音节读音和图片等识别就绪后在后台逐个保存，点读优先，中断后重开或恢复联网会继续补缺。还没存好的图片和读音需要联网。词语和解释只保留听过的录音。
+
+重新打开或切回页面时会检查版本，更新沿用内容未变的文件。首次接管时，支持跨源隔离的浏览器可自动刷新一次以启用多线程。已经交互、正在录音或播放时不会自动刷新，下次打开使用新版。
 
 ## 来源与许可
 

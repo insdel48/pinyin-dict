@@ -1,4 +1,6 @@
 import { defineConfig } from 'vite'
+import { copy } from './src/copy'
+import { paint } from './src/data/sounds'
 import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
@@ -47,6 +49,24 @@ export default defineConfig({
   plugins: [
     {
       name: 'local-assets',
+      transformIndexHtml: {
+        order: 'pre',
+        handler(html) {
+          const examples = copy.examples
+            .map(
+              (pair) =>
+                `<div>${pair.map(([c, k]) => `<button disabled data-open="${k}" data-letter="${c}"><span>${c}</span><span class="py">${paint(k)}</span></button>`).join('')}</div>`,
+            )
+            .join('')
+          return html
+            .replace('/* app-css */', readFileSync('src/style.css', 'utf8'))
+            .replace('{{examples}}', examples)
+            .replace(
+              /{{(title|spell|prompt|preparing)}}/g,
+              (_, key: 'title' | 'spell' | 'prompt' | 'preparing') => copy[key],
+            )
+        },
+      },
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
           const file = files[decodeURI(req.url?.replace(/^\/pinyin-dict\//, '') ?? '').normalize()]

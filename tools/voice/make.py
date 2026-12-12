@@ -50,9 +50,11 @@ def accepted(text, expected, heard):
         return "".join(re.findall(r"[一-鿿]", s))
 
     heard = han(heard)
+    from pypinyin import Style, lazy_pinyin, pinyin
     if not expected:
-        return difflib.SequenceMatcher(None, han(text), heard).ratio() >= 0.9
-    from pypinyin import Style, pinyin
+        # 听写分不出他和她、的和得，整句按读音比。
+        sounds = [lazy_pinyin(han(s), style=Style.TONE) for s in (text, heard)]
+        return difflib.SequenceMatcher(None, *sounds, autojunk=False).ratio() >= 0.9
     from pypinyin.contrib.tone_convert import to_normal
 
     target = unicodedata.normalize("NFC", expected).split()
