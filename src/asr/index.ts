@@ -45,7 +45,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) current?.stop()
 })
 window.addEventListener('pagehide', () => current?.stop())
-export function listen({ onLevel }: { onLevel: (level: number) => void }) {
+type Hooks = {
+  /** 麦克风真正开始收音。 */
+  onOpen: () => void
+  onLevel: (level: number) => void
+  /** 不再收音，结果还要等一下。 */
+  onThink: () => void
+}
+export function listen({ onOpen, onLevel, onThink }: Hooks) {
   current?.stop()
   current?.resolve({ silent: true })
   const session = ++id
@@ -67,8 +74,10 @@ export function listen({ onLevel }: { onLevel: (level: number) => void }) {
     stream?.getTracks().forEach((t) => t.stop())
     void ctx?.close()
     if (cached) resolve(cached)
-    else if (endpoint.heard) worker.postMessage({ end: true, id: session })
-    else resolve({ silent: true })
+    else if (endpoint.heard) {
+      onThink()
+      worker.postMessage({ end: true, id: session })
+    } else resolve({ silent: true })
   }
   current = {
     stop,
@@ -99,8 +108,13 @@ export function listen({ onLevel }: { onLevel: (level: number) => void }) {
     const node = new AudioWorkletNode(ctx, 'capture', { channelCount: 1, channelCountMode: 'explicit' })
     worker.postMessage({ begin: true })
     timer = window.setTimeout(stop, 6500)
+    let open = false
     node.port.onmessage = ({ data: x }: { data: Float32Array }) => {
       if (stopped) return
+      if (!open) {
+        open = true
+        onOpen()
+      }
       const rms = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / x.length)
       const revision = endpoint.revision
       const { level, done, peek } = endpoint.update(rms)

@@ -11,5 +11,8 @@ it.each([
   ['f', '声母 f', '上门牙轻轻碰下嘴唇'],
   ['h', '声母 h', '舌头后面抬起，气从喉咙擦出来'],
 ])('%s 的口腔图标签和说明', (sounds, label, description) => {
-  for (const sound of sounds.split(' ')) expect(tip(sound)).toEqual([label, description])
+  for (const sound of sounds.split(' ')) {
+    expect(tip(sound).slice(0, 2)).toEqual([label, description])
+    expect(tip(sound)[2].split(' ')).toHaveLength(description.length)
+  }
 })

@@ -1,3 +1,8 @@
+@property --progress {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
 :root {
   color-scheme: light dark;
   --bg: #eef5f3;
@@ -16,12 +21,16 @@
   --l: #a86200;
   --f: #b93a72;
   --h: #4457c0;
-  --press: 120ms;
-  --flight: 650ms;
-  --demo: 3000ms;
-  --meter: 80ms;
-  --move: 360ms;
-  --curve: cubic-bezier(0.22, 0.78, 0.2, 1);
+  /* 动效只用这几档，tests/motion.test.ts 会拦下别处写的时长和曲线。 */
+  --press: 110ms; /* 按下、松开、变颜色 */
+  --exit: 120ms; /* 离场，比进场快 */
+  --swap: 220ms; /* 原地换内容，孩子反复点的都用它 */
+  --move: 340ms; /* 选中框滑动、卡片和弹窗进场 */
+  --flight: 420ms; /* 麦克风换位置、字飞进田字格 */
+  --meter: 80ms; /* 跟着声音走 */
+  --pulse: 900ms; /* 正在读、正在认、等着点 */
+  --demo: 3000ms; /* 口型示范 */
+  --curve: cubic-bezier(0.32, 0.72, 0, 1); /* 起步快、收得慢 */
   --gutter: clamp(12px, 2vw, 32px);
   font:
     18px system-ui,
@@ -73,16 +82,44 @@ button {
   border-radius: 16px;
   touch-action: pan-x pan-y;
   transition:
-    scale var(--press) var(--curve),
-    background var(--press);
+    scale var(--swap) var(--curve),
+    background var(--press),
+    color var(--press),
+    opacity var(--swap);
 }
+/* 按下立刻有反应，松开再慢慢回来。 */
 button:active:enabled {
   scale: 0.94;
   background: var(--pick);
+  transition-duration: var(--press);
+}
+:is(.exp, .diagram, .grid, .picture button, .wordpage button):active:enabled {
+  scale: 0.98;
+}
+.diagram:active:enabled {
+  background: transparent;
+}
+/* 有厚度的按钮是往下按的。 */
+:is(#spell, #compare, #backWord) {
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--line);
+  transition:
+    translate var(--swap) var(--curve),
+    box-shadow var(--swap),
+    opacity var(--swap);
+}
+:is(#spell, #compare, #backWord):active:enabled {
+  scale: 1;
+  translate: 0 2px;
+  box-shadow: 0 1px 0 var(--line);
+  transition-duration: var(--press);
 }
 button:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: -3px;
+  outline: 3px solid var(--flat);
+  outline-offset: 2px;
+}
+.letters button:focus-visible {
+  outline-offset: -8px;
 }
 button:disabled {
   cursor: default;
@@ -100,10 +137,11 @@ header {
   gap: 10px;
 }
 #spell {
-  background: var(--paper);
   padding: 0 23px;
   font-weight: 600;
-  box-shadow: 0 3px 0 var(--line);
+}
+:is(#spell, #examples button):disabled {
+  opacity: 0.5;
 }
 #spell:before {
   content: 'ā';
@@ -126,10 +164,21 @@ header {
     0 6px 0 #d69915,
     0 10px 20px #80521323;
   position: relative;
+  transition:
+    translate var(--swap) var(--curve),
+    background var(--swap),
+    color var(--swap),
+    box-shadow var(--swap),
+    --progress var(--swap) linear;
 }
-#mic:active {
+#mic:active:enabled {
+  scale: 1;
+  translate: 0 4px;
   background: #ffce50;
-  box-shadow: 0 2px 0 #d69915;
+  box-shadow:
+    0 2px 0 #d69915,
+    0 4px 10px #80521323;
+  transition-duration: var(--press);
 }
 #mic:before,
 #mic:after {
@@ -140,14 +189,37 @@ header {
   border: 2px solid #efb31955;
   pointer-events: none;
 }
+/* 在听：一圈实光跟着声音大小走。在认：一小段弧绕着麦克风转。 */
 #mic:after {
-  display: none;
+  opacity: 0;
+  scale: 0.9;
+  transition:
+    opacity var(--swap),
+    scale var(--swap) var(--curve);
 }
-.listening #mic:before,
 .listening #mic:after {
-  scale: calc(1 + var(--level, 0) * 0.32);
-  transition: scale var(--meter) linear;
-  border-color: #f1af16;
+  opacity: 1;
+  z-index: -1;
+  border-color: transparent;
+  background: #ffc53166;
+  scale: calc(1.02 + var(--level, 0) * 0.36);
+  transition:
+    opacity var(--swap),
+    scale var(--meter) linear;
+}
+.thinking #mic:after {
+  opacity: 1;
+  scale: 1;
+  border-color: transparent;
+  background: conic-gradient(transparent 70%, #efaf13);
+  mask: radial-gradient(closest-side, transparent calc(100% - 5px), black calc(100% - 4px));
+  animation: turn var(--pulse) linear infinite;
+  transition: opacity var(--swap) var(--exit);
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
 }
 .card,
 dialog {
@@ -161,8 +233,46 @@ dialog {
 main {
   display: grid;
   gap: 18px;
+  position: relative;
 }
-.result main {
+/* 正在离开的旧画面，点不到也不占位置。 */
+.ghost {
+  position: fixed;
+  margin: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.ghost > * {
+  width: 100%;
+  height: 100%;
+  margin: 0 !important;
+}
+.ghost.detail {
+  position: absolute;
+  z-index: 1;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.ghost.detail > * {
+  height: auto;
+}
+.ghost.detail .letters {
+  visibility: hidden;
+}
+.ghost.detail .grid {
+  border-color: transparent;
+}
+.ghost.detail .grid:is(:before, :after) {
+  content: none;
+}
+.flyer {
+  z-index: 5;
+  text-align: center;
+  white-space: nowrap;
+  will-change: transform;
+}
+.result > main {
   grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
   align-items: start;
 }
@@ -187,6 +297,7 @@ main {
   overflow: visible;
 }
 .tone path {
+  transition: stroke var(--swap);
   stroke: var(--muted);
   stroke-width: 5;
   fill: none;
@@ -194,13 +305,17 @@ main {
   stroke-linejoin: round;
 }
 .tone circle {
-  display: none;
   fill: var(--ink);
   stroke: var(--paper);
   stroke-width: 2;
+  opacity: 0;
+  transition: opacity var(--swap);
 }
 .tone .playing {
-  display: block;
+  opacity: 1;
+}
+.tone:has(.playing) path {
+  stroke: var(--ink);
 }
 .cell,
 .options button,
@@ -243,16 +358,29 @@ main {
   width: 84px;
   max-height: 65px;
 }
-.guide:hover,
-.picture button:hover {
-  background: var(--wash);
+/* 触屏点完会留着悬停样子，所以只给鼠标。 */
+@media (hover: hover) {
+  .guide:hover,
+  .picture button:hover,
+  .exp:hover {
+    background: var(--wash);
+  }
 }
 .chosen,
 .letters button[aria-pressed='true'],
 .row .cell.chosen:enabled {
   background: var(--pick);
-  box-shadow: inset 0 0 0 3px var(--ink);
-  border-color: transparent;
+  position: relative;
+}
+/* 选中框单独一层，换选中时从旧的滑到新的。 */
+.chosen:before,
+.letters button[aria-pressed='true']:before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 3px solid var(--ink);
+  border-radius: inherit;
+  pointer-events: none;
 }
 .py,
 rt {
@@ -330,6 +458,9 @@ rt {
   align-items: center;
   gap: 10px;
 }
+.grid span {
+  display: block;
+}
 .grid {
   width: clamp(174px, 27dvh, 240px);
   aspect-ratio: 1;
@@ -398,6 +529,10 @@ rt {
   padding: 0 2px;
   text-wrap: pretty;
 }
+/* 喇叭跟着最后一个字，不单独掉到下一行。 */
+.exp .tail {
+  white-space: nowrap;
+}
 ruby {
   ruby-align: center;
   margin-inline: 2px;
@@ -414,8 +549,8 @@ rt {
   margin-left: 5px;
   vertical-align: middle;
 }
-.manual main,
-.phrase main {
+.manual > main,
+.phrase > main {
   padding-bottom: var(--bar);
 }
 .manual #spell {
@@ -427,9 +562,42 @@ dialog {
   width: min(94vw, 540px);
   text-align: center;
 }
+dialog,
 dialog::backdrop {
-  background: #0c20365e;
-  backdrop-filter: blur(4px);
+  opacity: 0;
+  transition:
+    opacity var(--exit),
+    transform var(--exit) var(--curve),
+    overlay var(--exit) allow-discrete,
+    display var(--exit) allow-discrete;
+}
+dialog {
+  transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(0.88);
+}
+dialog[open],
+dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--swap), var(--move), var(--move), var(--move);
+}
+dialog[open] {
+  transform: none;
+}
+/* 正在收回去的弹窗不再挡着下面。 */
+dialog:not([open]),
+dialog:not([open])::backdrop {
+  pointer-events: none;
+}
+@starting-style {
+  dialog[open],
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+  dialog[open] {
+    transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(0.88);
+  }
+}
+dialog::backdrop {
+  background: #0c203670;
 }
 .close {
   position: absolute;
@@ -454,12 +622,24 @@ h2 {
     stroke-dashoffset: -90;
   }
 }
+/* 减少动态效果：不移动、不缩放，只留很短的淡入和变色。 */
 @media (prefers-reduced-motion: reduce) {
   *,
   :before,
   :after {
     animation: none !important;
-    transition: none !important;
+    transition-property: opacity, background-color, color, overlay, display !important;
+  }
+  button:active:enabled {
+    scale: none !important;
+    translate: none !important;
+  }
+  dialog {
+    transform: none !important;
+  }
+  .listening #mic:after {
+    scale: 1.1;
+    opacity: calc(0.4 + var(--level, 0) * 0.6);
   }
 }
 .solo {
@@ -507,8 +687,6 @@ body {
 #compare {
   justify-self: end;
   gap: 9px;
-  background: var(--paper);
-  box-shadow: 0 3px var(--line);
   padding: 0 24px;
   font-weight: 600;
   font-size: 21px;
@@ -608,13 +786,36 @@ body {
 .cell.playing,
 .row .cell.playing:enabled,
 .alternatives button.playing {
-  box-shadow: inset 0 0 0 3px var(--ink);
   background: var(--ink);
   color: var(--paper);
 }
-.playing .sound {
+:is(.cell, .alternatives button).playing .sound {
   color: inherit;
   filter: none;
+}
+/* 正在读的这一条：底色亮起来，喇叭一圈圈出声。 */
+:is(.word, .exp, .wordpage [data-audio]).playing {
+  background: var(--pick);
+}
+.wordpage [data-audio].playing {
+  background: var(--ink);
+  color: var(--paper);
+}
+:is(.playing, #compare[aria-pressed='true']) .wave {
+  animation: wave var(--pulse) linear infinite;
+}
+:is(.playing, #compare[aria-pressed='true']) .wave + .wave {
+  animation-delay: calc(var(--pulse) / 5);
+}
+@keyframes wave {
+  0%,
+  60%,
+  to {
+    opacity: 1;
+  }
+  20% {
+    opacity: 0.15;
+  }
 }
 .word > span {
   display: flex;
@@ -698,7 +899,7 @@ body {
   width: 42px;
 }
 @media (min-width: 901px) and (orientation: landscape) {
-  .result main {
+  .result > main {
     height: var(--available);
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
@@ -824,7 +1025,7 @@ body {
   }
 }
 @media (max-width: 900px), (orientation: portrait) {
-  .result main {
+  .result > main {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: var(--bar);
   }
@@ -946,7 +1147,6 @@ body {
   }
   .cell {
     font-size: 34px;
-    overflow: hidden;
   }
   .cell span + span {
     grid-template-columns: 1em;
@@ -1051,7 +1251,7 @@ body {
     min-width: calc((100vw - 28px) / 6);
   }
 }
-.phrase main {
+.phrase > main {
   min-height: var(--available);
   align-items: center;
   padding-bottom: 0;
@@ -1287,16 +1487,13 @@ body {
 .home #mic {
   width: min(220px, 36dvh);
 }
-#mic:active:enabled {
-  scale: 1;
-}
 .home #hint {
   margin: 34px 0 clamp(26px, 6vh, 80px);
   font-size: clamp(30px, 3.6vw, 44px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .home:not(.listening) #mic:enabled:before {
-    animation: breathe 3s ease-in-out infinite;
+    animation: breathe var(--demo) ease-in-out infinite;
   }
   @keyframes breathe {
     50% {
@@ -1309,7 +1506,6 @@ body {
   min-height: 80px;
 }
 #backWord {
-  background: var(--paper);
   padding: 0 12px;
   font: 24px Wen;
 }
@@ -1377,11 +1573,11 @@ body {
     font-size: clamp(20px, 2.25vw, 28px);
     padding-inline: 3px;
   }
-  .manual main {
+  .manual > main {
     padding: 0;
   }
 }
-.phrase main {
+.phrase > main {
   align-content: safe center;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1395,6 +1591,7 @@ body {
 }
 .wordpage img {
   width: min(20vw, 230px);
+  aspect-ratio: 1;
 }
 .wordpage > div {
   display: flex;
@@ -1462,7 +1659,7 @@ body {
   .dense .options {
     min-height: 0;
   }
-  .manual main {
+  .manual > main {
     padding: 0;
   }
   header:has(#backWord:not([hidden])) #home svg {
@@ -1474,7 +1671,7 @@ body {
     white-space: nowrap;
   }
 }
-.phrase main:has(.wordpage + .wordpage) {
+.phrase > main:has(.wordpage + .wordpage) {
   padding-bottom: var(--bar);
 }
 @media (min-width: 901px) and (orientation: landscape) {
@@ -1515,6 +1712,12 @@ body {
 }
 .needed button:enabled {
   border: 2px solid var(--flat);
+  animation: nudge var(--flight) var(--curve);
+}
+@keyframes nudge {
+  40% {
+    scale: 1.05;
+  }
 }
 .diagram {
   width: 100%;
@@ -1562,7 +1765,7 @@ body {
   }
 }
 @media (min-width: 601px) and (max-width: 900px) {
-  .result main {
+  .result > main {
     height: var(--available);
     grid-template-rows: auto minmax(0, 1fr);
     align-items: stretch;
@@ -1619,7 +1822,7 @@ body {
   .home #hint {
     font-size: 26px;
   }
-  .result main {
+  .result > main {
     height: var(--available);
     grid-template-rows: auto minmax(0, 1fr);
     padding-bottom: 0;
@@ -1723,4 +1926,23 @@ body {
 }
 body:not(.home) #hint:has(.prompt) {
   visibility: hidden;
+}
+
+.percent {
+  display: inline-block;
+  min-width: 2.9em;
+  text-align: right;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+#status {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--swap),
+    visibility var(--swap);
+}
+#status.on {
+  opacity: 1;
+  visibility: visible;
 }
