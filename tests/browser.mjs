@@ -216,7 +216,8 @@ try {
   // Chromium 隔离导航会切换进程，单独验证新窗口收到断网事件时的提示。
   await context.setOffline(false)
   await context.setOffline(true)
-  await page.waitForFunction(() => !navigator.onLine)
+  await page.waitForSelector('#status.on', { state: 'visible' })
+  await page.waitForFunction(() => document.querySelector('#status').innerText)
   assert.equal(await page.innerText('#status'), '离线可用')
   assert(await page.evaluate(() => window.hints.some(([, t]) => t.includes('正在准备'))))
   assert(await page.evaluate(() => crossOriginIsolated))

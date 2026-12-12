@@ -64,14 +64,16 @@ export function manual(keys: string[], selection: Selection, contour: (i: number
           typeof v === 'number'
             ? contour(v - 1) +
               (selection.head !== undefined && selection.final
-                ? paint(
+                ? '<span>' +
+                  paint(
                     selection.head +
                       selection.final.replace(
                         /^v/,
                         ['j', 'q', 'x', 'y'].includes(selection.head) ? 'u' : 'v',
                       ) +
                       v,
-                  )
+                  ) +
+                  '</span>'
                 : '')
             : tone(v) || copy.empty
         return `<button class="py ${selected ? 'chosen' : ''}" data-${field}="${v}" aria-pressed="${selected}" ${possible ? '' : 'disabled'}>${content}</button>`

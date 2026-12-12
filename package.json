@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "pretest": "node tests/model-cache.mjs",
-    "test:browser": "node tests/offline.mjs && node tests/browser.mjs",
+    "test:browser": "node tests/offline.mjs && node tests/motion.mjs && node tests/browser.mjs",
     "prebuild": "python3 tools/fonts.py"
   },
   "dependencies": {
