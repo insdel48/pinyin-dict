@@ -8,6 +8,8 @@ export const copy = {
   unclear: '没听清，再读一次',
   again: '再读一次',
   compare: '比一比',
+  moreChars: '更多字',
+  moreWords: '更多词',
   close: '关闭',
   retry: '再试一次',
   permission: '还没允许用麦克风，请大人在浏览器设置里打开',

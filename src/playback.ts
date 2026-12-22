@@ -83,7 +83,7 @@ export class Player {
           else
             document
               .querySelectorAll<HTMLElement>('body > main [data-audio]')
-              .forEach((n) => n.classList.toggle('playing', n.dataset.audio === path))
+              .forEach((n) => n.classList.toggle('playing', n.dataset.audio!.split(' ').includes(path)))
         }
         this.show()
       })

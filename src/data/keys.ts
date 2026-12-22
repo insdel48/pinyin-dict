@@ -3,6 +3,9 @@ export type Dict = {
   syllables: Record<string, { p: string; c: string[] }>
   entries: Record<string, Entry>
 }
+/** 词语的意思：「词|拼音」→［解释，逐字拼音］。 */
+export type Glossary = Record<string, [string, string]>
+export const glossKey = (word: string, pinyin: string) => word + '|' + pinyin.trim()
 export const wordKey = (word: string, pinyin: string) => word + '-' + pinyin.trim().replaceAll(' ', '-')
 // FNV-1a 64，与 tools/voice/make.py 共用 UTF-8 字节顺序。
 export function expKey(char: string, key: string, text: string) {

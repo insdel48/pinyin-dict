@@ -118,7 +118,7 @@ try {
   // 读到哪一条，哪一条就亮着。
   await page.goto(url + '#/shi1/师')
   await page.waitForFunction(() => document.querySelector('main .grid')?.innerText === '师')
-  for (const s of ['.word[data-audio]', '.exp[data-audio]']) {
+  for (const s of ['.exp[data-audio]', '.word[data-audio]']) {
     await page.tap(s)
     await page.waitForSelector(s + '.playing')
   }
@@ -126,6 +126,126 @@ try {
   await page.waitForSelector('.cell.playing[data-key="shi1"]')
   await page.waitForSelector('.word.playing')
   assert.equal(await page.locator('.cell.playing').count(), 0)
+
+  // 点词语，下面换成它的意思，上面不跳；再点一次或点大字，换回字的意思。
+  await page.waitForSelector('.words [data-term]')
+  const looks = () =>
+    page.evaluate(() => [
+      document.querySelectorAll('main .exps .exp:not([inert])').length,
+      document.querySelector('main .exps .exp:not([inert])').innerText.replace(/[^\u4e00-\u9fff]/g, ''),
+      document.querySelector('main .grid').getBoundingClientRect().height,
+    ])
+  if (await page.locator('.words [aria-pressed=true]').count()) await page.tap('.words [aria-pressed=true]')
+  const plain = await looks()
+  for (const undo of ['.words [data-term]:nth-child(2)', '.grid']) {
+    await page.tap('.words [data-term]:nth-child(2)')
+    const now = await looks()
+    assert.equal(now[0], 1)
+    assert.notEqual(now[1], plain[1])
+    assert.equal(now[2], plain[2])
+    await page.tap(undo)
+    assert.deepEqual(await looks(), plain)
+  }
+
+  // 更多字：挑字、换声调都留在这一页，返回键直接回到原来的字。
+  await page.tap('#more')
+  await page.waitForSelector('.story .term')
+  assert.deepEqual(
+    await rush(page, [
+      ['.chars button:nth-child(3)', 50],
+      ['.tabs [data-key="shi4"]', 60],
+      ['.chars button:nth-child(5)', 40],
+      ['.chars button:nth-child(8)', 40],
+    ]),
+    [],
+  )
+  const picked = await page.innerText('.chars [aria-pressed=true]')
+  assert.equal(await page.innerText('.story .grid'), picked)
+  assert.equal(await page.innerText('.tabs .chosen'), 'shì')
+  await page.goBack()
+  await page.waitForFunction(() => document.querySelector('main .detail .grid')?.innerText === '师')
+  await page.tap('#more')
+  await page.tap('.chars button:nth-child(3)')
+  await page.tap('#back')
+  await page.waitForFunction(() => document.querySelector('main .detail .grid')?.innerText === '狮')
+  // 页面上的返回也是真的退回去，再按返回不会又进「更多字」。
+  await page.goBack()
+  await page.waitForFunction(() => document.body.className !== 'result' || document.querySelector('.grid').innerText !== '狮')
+  assert.equal(await page.locator('.shelf').count(), 0)
+
+  // 「更多字」里换字，旧的意思在原位淡掉。
+  for (const [width, height] of [[1152, 620], [390, 780]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('about:blank')
+    await page.goto(url + '#/more/shi4/士')
+    await page.waitForSelector('#mic:enabled')
+    const [before, after] = await page.evaluate(async () => {
+      await Promise.all(document.getAnimations().map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished))
+      const boxes = (root) =>
+        [root, ...root.querySelectorAll('.grid,.exp,.term')].map((e) => {
+          const r = e.getBoundingClientRect()
+          return [r.x, r.y, r.width, r.height].map(Math.round).join()
+        })
+      const story = document.querySelector('.story')
+      story.scrollTop = 40
+      const old = boxes(story)
+      document.querySelector('.chars button:nth-child(3)').click()
+      return [old, boxes(document.querySelector('.story.ghost'))]
+    })
+    // 高度带小数时取整会差一个像素。
+    assert(after.every((r, i) => r.split(',').every((x, j) => Math.abs(x - before[i].split(',')[j]) <= 1)), '更多字换字 ' + width)
+  }
+  await page.setViewportSize({ width: 1152, height: 620 })
+
+  // 词语的意思晚到：收音的提示、滚到的位置、选中的词都不动；断网没取到，联网再取。
+  {
+    const slow = await browser.newPage({ viewport: { width: 1152, height: 620 }, serviceWorkers: 'block' })
+    slow.on('pageerror', (e) => errors.push(e.message))
+    for (const [name, asset] of Object.entries(files))
+      await slow.route(asset.url, (r) =>
+        r.fulfill({ path: 'node_modules/.cache/model/' + name, headers: { 'Access-Control-Allow-Origin': '*' } }),
+      )
+    let down = true,
+      release
+    const gate = new Promise((done) => (release = done))
+    await slow.route('**/data/words.json', async (r) => {
+      if (down) return r.abort()
+      await gate
+      const data = await (await r.fetch()).json()
+      // 留一个没有意思的词。
+      delete data[Object.keys(data).find((k) => k.startsWith('老师|'))]
+      await r.fulfill({ json: data })
+    })
+    await slow.goto(url + '#/more/shi4/士')
+    await slow.waitForSelector('#mic:enabled')
+    assert.equal(await slow.locator('.mean:not(:empty)').count(), 0)
+    down = false
+    await slow.evaluate(() => dispatchEvent(new Event('online')))
+    await slow.click('#mic')
+    await slow.waitForSelector('body.listening')
+    const kept = () =>
+      slow.evaluate(() => [
+        document.body.classList.contains('listening') || document.body.classList.contains('thinking'),
+        document.querySelector('.story').scrollTop,
+        document.activeElement.querySelector('.name')?.innerText,
+      ])
+    await slow.evaluate(() => {
+      document.querySelector('.story').scrollTop = 30
+      document.querySelector('button.term:nth-child(2)').focus({ preventScroll: true })
+    })
+    const was = await kept()
+    assert(was[0] && was[1] && was[2], String(was))
+    release()
+    await slow.waitForSelector('.mean:not(:empty)')
+    assert.deepEqual(await kept(), was)
+    await slow.goto(url + '#/shi1/师')
+    await slow.click('.words [data-term]')
+    await slow.click('.words .word:not([data-term])')
+    assert.equal(await slow.locator('.words [aria-pressed=true]').count(), 0)
+    assert.equal(await slow.locator('.exps .exp:not([inert])').count(), 1)
+    await slow.close()
+  }
+  await page.goto(url + '#/shi1/师')
 
   // 比一比：触摸和键盘都能再点一次就停；停下马上重来，旧的一轮不影响新的。
   await page.goto(url + '#/shi1/师')
@@ -160,6 +280,9 @@ try {
       ['#/shi1/师', '#spell'],
       ['#/shi1/师', '#home'],
       ['#/spell', '#home'],
+      ['#/shi1/师', '#more'],
+      ['#/more/shi4/士', '#back'],
+      ['#/more/shi4/士', '#home'],
     ]) {
       await page.goto('about:blank')
       await page.goto(url + hash)
@@ -167,7 +290,7 @@ try {
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished)))
       const [before, after] = await page.evaluate((go) => {
         const boxes = (root) =>
-          [...root.querySelectorAll('.card,.cell,.grid,.word,.exp,[data-open],[data-head],[data-final]')].map((e) => {
+          [...root.querySelectorAll('.card,.cell,.grid,.chars button,.term,.word,.exp,[data-open],[data-head],[data-final]')].map((e) => {
             const r = e.getBoundingClientRect()
             return [r.x, r.y, r.width, r.height].map(Math.round).join()
           })
@@ -284,6 +407,10 @@ try {
       '#examples [data-letter="十"]',
       '.cell[data-key="shi4"]',
       '[data-char="市"]',
+      '.words [data-term]',
+      '#more',
+      '.chars button:nth-child(6)',
+      '#back',
       '.guide',
       '.choices button:not(.chosen)',
       '[data-close]',

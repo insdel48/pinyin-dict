@@ -111,6 +111,12 @@ function fade(ghost: HTMLElement, opacity: string) {
 const place = (el: HTMLElement, r: { left: number; top: number; width: number; height: number }) => {
   for (const k of ['left', 'top', 'width', 'height'] as const) el.style[k] = r[k] + 'px'
 }
+// 复制出来的画面不带滚动位置，照原样滚过去。
+function scrolled(from: Element, to: Element) {
+  const now = to.querySelectorAll(rolling)
+  from.querySelectorAll(rolling).forEach((el, i) => now[i].scrollTo(el.scrollLeft, el.scrollTop))
+}
+const rolling = '.letters,.chars,.story'
 /** 离场：旧画面留在原位很快淡掉。page 是它所在页面的类名，样式靠它匹配。 */
 export function leave(el: HTMLElement, page: string) {
   if (reduced.matches || !el.offsetWidth || !el.childNodes.length) return
@@ -125,6 +131,7 @@ export function leave(el: HTMLElement, page: string) {
   ghost.append(copy)
   place(ghost, el.getBoundingClientRect())
   document.body.append(ghost)
+  scrolled(el, copy)
   fade(ghost, getComputedStyle(el).opacity)
 }
 /** 卡片里的内容要换：旧内容先留在同一张卡片上淡掉。 */
@@ -132,12 +139,12 @@ export function leaveInside(card: HTMLElement, shown: string) {
   if (reduced.matches) return
   const part = card.querySelector(shown)
   const ghost = card.cloneNode(true) as HTMLElement
-  ghost.classList.add('ghost')
+  ghost.classList.add('ghost', 'inside')
   const { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = card
   place(ghost, { left, top, width, height })
   card.after(ghost)
-  const rail = card.querySelector('.letters')
-  if (rail) ghost.querySelector('.letters')!.scrollLeft = rail.scrollLeft
+  ghost.scrollTop = card.scrollTop
+  scrolled(card, ghost)
   fade(ghost, part ? getComputedStyle(part).opacity : '1')
 }
 
