@@ -39,6 +39,13 @@ async function open(options = {}, hash = '') {
 async function rush(page, taps) {
   await page.evaluate(() => {
     const bad = (window.bad = new Set())
+    // 点到了什么，出错时看得出是没点中还是点了没反应。
+    window.taps = []
+    document.addEventListener(
+      'click',
+      (e) => window.taps.push([e.target.closest('button')?.innerText ?? e.target.tagName, location.hash]),
+      true,
+    )
     window.watching = true
     const frame = () => {
       if (document.documentElement.scrollWidth > innerWidth) bad.add('横向溢出')
@@ -93,7 +100,7 @@ try {
     ]),
     [],
   )
-  assert.equal(await page.innerText('main .grid'), '星')
+  assert.equal(await page.innerText('main .grid'), '星', JSON.stringify(await page.evaluate(() => window.taps)))
 
   // 选中框滑到一半再点别处，从看得见的位置接着走。
   const jump = await page.evaluate(async () => {
