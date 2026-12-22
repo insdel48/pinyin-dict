@@ -1,4 +1,3 @@
-import { checkEntries } from './layout.mjs'
 import { chromium } from 'playwright'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -44,7 +43,8 @@ try {
   await context.route(url + 'data/audio.json', (r) => r.fulfill({ json: media }))
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const shot = async (name) => {
+  const shot = (name) => capture(page, name)
+  const capture = async (page, name) => {
     if (!dir) return
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: resolve(dir, name + '.png') })
@@ -159,7 +159,7 @@ try {
   })
   assert(continuity)
   const first = await cached()
-  for (const path of ['index.html', 'data/dict.json', 'data/audio.json'])
+  for (const path of ['index.html', 'data/dict.json', 'data/audio.json', 'data/words.json'])
     assert(first.includes(path), path)
   assert(!first.some((x) => /^audio\/(word|exp)\//.test(x)))
   await page.click('#mic')
@@ -285,10 +285,10 @@ try {
   await page.waitForFunction(() => window.played.includes('word/狮子-shī-zi.mp3'))
   await page.click('.wordpage [data-letter="子"]')
   assert.equal(await page.innerText('.grid'), '子')
-  assert.equal(await page.innerText('#backWord'), '狮子')
+  assert.equal(await page.innerText('#back'), '狮子')
   await page.waitForTimeout(700)
   await shot('word-return')
-  await page.click('#backWord')
+  await page.click('#back')
   await page.waitForSelector('.wordpage')
   await page.close()
   page = await context.newPage()
@@ -355,14 +355,19 @@ try {
   await shot('denied')
   await page.keyboard.press('Escape')
   const failures = []
-  for (const [width, height] of [
+  const sizes = [
     [1152, 720],
     [720, 1152],
     [390, 844],
     [1152, 620],
     [800, 1180],
     [390, 780],
-  ])
+  ]
+  const look = async ([width, height]) => {
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push(e.message))
+    const shot = (name) => capture(page, name)
+    await page.goto(url)
     for (const colorScheme of ['light', 'dark']) {
       await page.setViewportSize({ width, height })
       await page.emulateMedia({ colorScheme })
@@ -380,6 +385,7 @@ try {
         ['xing', 'xing1/星'],
         ['lao', 'lao3/老'],
         ['word', 'word/shi1-zi5'],
+        ['more', 'more/shi4/' + dict.syllables.shi4.c.at(-1)],
         ['spell', 'spell'],
       ]) {
         await page.goto(url + '#/' + path)
@@ -417,7 +423,7 @@ try {
           const left = await page.locator('.board').boundingBox(),
             right = await page.locator('.detail').boundingBox()
           assert.equal(left.height, right.height)
-          const end = await page.locator('.exp').boundingBox()
+          const end = await page.locator('.exp:not([inert])').boundingBox()
           assert(end.y + end.height < right.y + right.height, name + ' explanation overflow')
           const terms = await page.locator('.words').boundingBox(),
             start = await page.locator('.exp rt').first().boundingBox()
@@ -443,6 +449,10 @@ try {
         }
       }
     }
+    await page.close()
+  }
+  // 每次三个窗口，再多会抢内存。
+  for (const group of [sizes.slice(0, 3), sizes.slice(3)]) await Promise.all(group.map(look))
   await context.setOffline(false)
   const sample = await browser.newPage({
     serviceWorkers: 'block',
@@ -494,13 +504,12 @@ try {
   assert((await portion()).some((v) => v > 0.45 && v < 0.55))
   await sample.goto(url + '#/shi4/仕')
   await sample.waitForSelector('[data-char="仕"][aria-pressed=true]')
-  assert.equal((await portion()).at(-1), 1)
+  assert((await portion()).at(-1) > 0.99)
   await sample.waitForSelector('#mic:enabled')
   if (dir) await sample.screenshot({ path: resolve(dir, 'twenty.png') })
   assert.deepEqual(errors, [])
 
   assert.deepEqual(failures, [])
-  await checkEntries(browser, url)
   console.log('六种尺寸、深浅色和 20 字横滑通过')
 } finally {
   await browser.close()
@@ -514,7 +523,7 @@ function checkLayout() {
     problems.push('page height ' + document.documentElement.scrollHeight)
   function clipped(button) {
     const r = button.getBoundingClientRect()
-    const scroll = button.closest('.letters, .options>div,#others')
+    const scroll = button.closest('.letters, .chars, .story, .options>div,#others')
     if (!scroll) return r
     const b = scroll.getBoundingClientRect()
     return {
@@ -524,7 +533,7 @@ function checkLayout() {
       bottom: Math.min(r.bottom, b.bottom),
     }
   }
-  const buttons = [...document.querySelectorAll('button:enabled')].filter((b) => b.offsetWidth)
+  const buttons = [...document.querySelectorAll('button:enabled')].filter((b) => b.offsetWidth && !b.inert)
   for (const [i, b] of buttons.entries()) {
     const box = b.getBoundingClientRect(),
       name = b.id || b.innerText

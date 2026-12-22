@@ -1,6 +1,6 @@
 # 拼音小字典
 
-给刚学拼音的孩子用。在首页点麦克风读一个音或两三个音节，也能点例子、自己拼。字页按字库顺序选第一个字，左右滑动可以换字。「比一比」依次读相似音，没有相似音时读四声，再点一次就停。点小口腔图看发音动作，切换对比音时会朗读，点大图可以重听。点大字或配图可以听这个音和第一个词。词语有录音时进页自动读，点字看详情，点顶部词语可以返回。
+给刚学拼音的孩子用。在首页点麦克风读一个音或两三个音节，也能点例子、自己拼。字页按字库顺序选第一个字，左右滑动可以换字。「比一比」依次读相似音，没有相似音时读四声，再点一次就停。点小口腔图看发音动作，切换对比音时会朗读，点大图可以重听。点大字或配图可以听这个音和第一个词，点词语会读这个词，下面换成它的意思。「更多字」打开这个音的全部字，可以切四个声调，选中的字列出常用词语和每个词的意思。词语有录音时进页自动读，点字看详情，点顶部词语可以返回。
 
 录音在本机处理，切到后台会释放麦克风。没有账号、统计或录音上传。安卓 Chrome 菜单里选择「添加到主屏幕」即可安装。
 
@@ -16,7 +16,7 @@ python -m pip install -r tools/content/requirements.txt -r tools/fonts-requireme
 npm run dev
 ```
 
-打开终端显示的地址，路径为 `/pinyin-dict/`。麦克风需要 localhost 或 HTTPS。可直接访问 `#/shi1/狮` 和 `#/word/shi1-zi5`。没有正式字库时，开发和构建使用 `tests/fixtures/` 的小样本。开发服务不注册离线缓存。
+打开终端显示的地址，路径为 `/pinyin-dict/`。麦克风需要 localhost 或 HTTPS。可直接访问 `#/shi1/狮`、`#/more/shi1/狮` 和 `#/word/shi1-zi5`。没有正式字库时，开发和构建使用 `tests/fixtures/` 的小样本。开发服务不注册离线缓存。
 
 ```sh
 python tools/content/check.py
@@ -27,15 +27,15 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-`npm test` 首次运行会下载并校验测试模型，保存在 `node_modules/.cache/model/`。浏览器测试自行启动生产预览，用本地识别文件和样本配音补齐测试环境，检查假麦克风、断网重开、下载失败重试、词语与单字切换、20 字横滑和六种屏幕的深浅色布局。还会在 1152×620、800×1180、390×780 下逐条检查字页的注音字号、触控区和内容边界。加 `-- 截图目录` 可以保存截图。手工预览用 `npm exec vite preview`。
+`npm test` 首次运行会下载并校验测试模型，保存在 `node_modules/.cache/model/`。浏览器测试自行启动生产预览，用本地识别文件和样本配音补齐测试环境，检查假麦克风、断网重开、下载失败重试、词语与单字切换、20 字横滑和六种屏幕的深浅色布局。还会在 1152×620、800×1180、390×780 下逐条检查字页和「更多字」的注音字号、触控区和内容边界。单独运行 `node tests/browser.mjs 截图目录` 可以保存截图。手工预览用 `npm exec vite preview`。
 
 GitHub Actions 在推送和合并请求时执行上述检查，只有 main 推送通过后才发布。仓库 Pages 发布来源需选 GitHub Actions。
 
 ## 加字和配图
 
 1. 在 `tools/content/selection.txt` 对应音节下按常用程度加入汉字，排第一的字会默认选中。多音字分别处理。新增音节还需更新 `tones.txt` 并补齐 `public/audio/syl/` 的录音。
-2. 在 `tools/content/src/` 的 JSON 文件里添加词条，例如 `"狮|shi1": [["狮子", "海狮"], "草原上的大猫，雄狮脖子上围着一圈蓬蓬的毛。"]`。词语可直接写成 `["狮子", "shī zi"]` 指定读音。核对自动生成的逐字注音，词语例外见 `pronunciation.json`，解释里的多音字规则见 `readings.py`。配图在 `pictures.json` 记录来源，并把对应 WebP 放进 `public/pics/`。
-3. 运行 `python tools/content/build.py` 生成 `public/data/dict.json`，再运行字库检查、补配音和构建。格式见[数据约定](docs/数据约定.md)。
+2. 在 `tools/content/src/` 的 JSON 文件里添加词条，例如 `"狮|shi1": [["狮子", "海狮"], "草原上的大猫，雄狮脖子上围着一圈蓬蓬的毛。"]`。词语可直接写成 `["狮子", "shī zi"]` 指定读音，给已有的字补词写在 `more-words.json`。每个词的意思写在 `meanings/` 里，键是「词|拼音」，漏写时检查会列出来。核对自动生成的逐字注音，词语例外见 `pronunciation.json`，解释里的多音字规则见 `readings.py`。配图在 `pictures.json` 记录来源，并把对应 WebP 放进 `public/pics/`。
+3. 运行 `python tools/content/build.py` 生成 `public/data/dict.json` 和 `words.json`，再运行字库检查、补配音和构建。格式见[数据约定](docs/数据约定.md)。
 
 构建先运行 `tools/fonts.py`，从正式字库和 `src/copy.ts` 收字，附加完整拼音字母和声调。首次从固定版本下载两套字体，核对 SHA-256 后缓存在 `node_modules/.cache/fonts/`。生成 `public/fonts/` 下的 WOFF2 子集，源字体或输出缺字会列出字符和码位并中止。
 
@@ -50,7 +50,7 @@ uv pip install --target tools/voice/.deps pypinyin==0.55.0
 
 默认读取正式字库，输出到 `public/audio/word/` 和 `public/audio/exp/`。可用 `--shard 1/4` 到 `--shard 4/4` 分片。用 `--sample --limit 5` 处理样本前五个词和前五条解释，输出到 `tests/fixtures/audio/`。默认跳过已存在的文件，`--only-missing` 在应用条数限制前先排除已有文件。单字词不另配词语音。
 
-词语文件名含原词和带调拼音。解释文件名含字、音节键和解释原文的 UTF-8 FNV-1a 64 位哈希。改词、改词音或改解释只需补新文件，旧文件不会被新文字引用。命名见 `src/data/keys.ts`。构建和开发服务启动时扫描实际 MP3 生成 `public/data/audio.json`，没有录音就不显示喇叭，手机的词语按钮也不放喇叭，把宽度留给拼音。
+词语文件名含原词和带调拼音。解释文件名含字和音节键（词语的意思则是词和拼音），加上原文的 UTF-8 FNV-1a 64 位哈希。改词、改词音或改解释只需补新文件，旧文件不会被新文字引用。命名见 `src/data/keys.ts`。构建和开发服务启动时扫描实际 MP3 生成 `public/data/audio.json`，没有录音就不显示喇叭，手机的词语按钮也不放喇叭，把宽度留给拼音。
 
 本机 Qwen3-TTS CustomVoice 用 Serena 配音，剪静音、统一响度后输出单声道 24 kHz、32 kbps MP3。Qwen3-ASR 听写成品，词语按逐字拼音核对，接受轻声、一和不的变调、同音字和多音字的合法读音。听写文本不能直接验证实际声调。解释按读音比较，相似度至少 90%。每条最多试五次，每 50 条在 `tools/voice/.work/` 保存进度，录音超过正常时长或听写夹着字母的也重录。失败记录见 `tools/voice/failed.json`，个别始终录不准的词加 `--join`，用单字录音按变调拼成（沿用 audio-cmn 的许可）。
 
@@ -58,7 +58,7 @@ uv pip install --target tools/voice/.deps pypinyin==0.55.0
 
 首次打开会从 [npmmirror](https://registry.npmmirror.com/onnxruntime-web/1.23.2/files/dist/ort-wasm-simd-threaded.wasm) 下载 ONNX Runtime Web 1.23.2 的 WASM，从[魔搭](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20) 下载版本 `541d04e28be57efc6fdf46a341da09e043a37b52` 的 encoder、decoder、joiner 和词表。采用 chunk 16、left 64，encoder 和 joiner 为 int8。下载地址和 SHA-256 见 `src/asr/files.json`。识别线程校验通过后才写入浏览器 Cache Storage，失败可点「再试一次」。发布包不包含这五个文件。
 
-首次打开时先显示首页，同时加载字库、音频清单和字体。生产版装好界面和字库、下载完识别文件后就能断网重开并识别。音节读音和图片等识别就绪后在后台逐个保存，点读优先，中断后重开或恢复联网会继续补缺。还没存好的图片和读音需要联网。词语和解释只保留听过的录音。
+首次打开时先显示首页，同时加载字库、音频清单和字体，词语的意思随后到。生产版装好界面和字库、下载完识别文件后就能断网重开并识别。音节读音和图片等识别就绪后在后台逐个保存，点读优先，中断后重开或恢复联网会继续补缺。还没存好的图片和读音需要联网。词语和解释只保留听过的录音。
 
 重新打开或切回页面时会检查版本，更新沿用内容未变的文件。首次接管时，支持跨源隔离的浏览器可自动刷新一次以启用多线程。已经交互、正在录音或播放时不会自动刷新，下次打开使用新版。
 

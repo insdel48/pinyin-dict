@@ -5,6 +5,7 @@ HERE = Path(__file__).resolve().parent
 PUBLIC = HERE.parents[1] / 'public'
 AUDIO = PUBLIC / 'audio/syl'
 DICT = PUBLIC / 'data/dict.json'
+WORDS = PUBLIC / 'data/words.json'
 
 def tones():
     keys = []
@@ -34,10 +35,21 @@ def annotate(s, sentence=False):
     for i,c in enumerate(s):
         if c in '一不':
             result[i] = {'一':'yī','不':'bù'}[c]
+    override(s, result)
+    if sentence:
+        result = fix(s, result)
+        # 人工定的词说了算，逐字的规则盖不掉它。
+        override(s, result, 2)
+    return ' '.join(result)
+
+def override(s, result, shortest=1):
     for phrase, value in OVERRIDES.items():
-        for m in re.finditer(phrase,s):
-            result[m.start():m.end()] = value.split()
-    return ' '.join(fix(s, result)) if sentence else ' '.join(result)
+        if len(phrase) < shortest:
+            continue
+        at = s.find(phrase)
+        while at >= 0:
+            result[at:at+len(phrase)] = value.split()
+            at = s.find(phrase, at+len(phrase))
 
 OVERRIDES = {
     '妈妈':'mā ma','爸爸':'bà ba','姐姐':'jiě jie','哥哥':'gē ge','弟弟':'dì di',
@@ -47,9 +59,12 @@ OVERRIDES = {
 }
 
 OVERRIDES.update(read_json(HERE/'pronunciation.json'))
+# 长的后套，才盖得住里面的短词。
+OVERRIDES = dict(sorted(OVERRIDES.items(), key=lambda x: len(x[0])))
 
 def build():
     order = selection()
+    extra = read_json(HERE/'more-words.json')
     pictures = read_json(HERE/'pictures.json')
     rows = {}
     for path in sorted((HERE/'src').glob('*.json')):
@@ -58,6 +73,7 @@ def build():
             if key in rows or c not in order[k]:
                 raise ValueError(f'{path} {key}')
             words, e, *ep = data
+            words = words + extra.pop(key, [])
             w = [word if isinstance(word,list) else [word,annotate(word)] for word in words]
             row = dict(w=w,e=e,ep=ep[0] if ep else annotate(e, True))
             pic = pictures.get(key,pictures.get(c))
@@ -72,10 +88,28 @@ def build():
             key = c+'|'+k
             entries[key] = rows[key]
     assert len(entries)==len(rows)
+    assert not extra, f'more-words.json 里没有这些字：{list(extra)[:9]}'
     return dict(syllables=syllables,entries=entries)
+
+def meanings():
+    found = {}
+    for path in sorted((HERE/'meanings').glob('*.json')):
+        for key, text in read_json(path).items():
+            if key in found:
+                raise ValueError(f'{path} 重复 {key}')
+            found[key] = text
+    return found
+
+def glossary(data):
+    texts = meanings()
+    keys = dict.fromkeys('|'.join(w) for row in data['entries'].values() for w in row['w'])
+    return {k: [texts[k], annotate(texts[k], True)] for k in keys if k in texts}
 
 if __name__ == '__main__':
     data = build()
     DICT.parent.mkdir(exist_ok=True,parents=True)
     DICT.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n')
+    words = glossary(data)
+    WORDS.write_text(json.dumps(words,ensure_ascii=False,separators=(',',':'))+'\n')
+    print(len(words), '个词语的意思')
     print(len(data['syllables']), '音节', len(data['entries']), '词条')

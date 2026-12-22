@@ -61,7 +61,8 @@ def build(name, chars):
 if __name__ == "__main__":
     path = Path("public/data/dict.json")
     data = json.loads((path if path.exists() else Path("tests/fixtures/dict.json")).read_text())
-    text = json.dumps(data, ensure_ascii=False) + Path("src/copy.ts").read_text()
+    words = Path("public/data/words.json")
+    text = json.dumps(data, ensure_ascii=False) + (words.read_text() if words.exists() else "") + Path("src/copy.ts").read_text()
     latin = set(string.ascii_lowercase + " üɑɡāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ")
     wen = set(" 0123456789abcdefghijklmnopqrstuvwxyz")
     for c in set(text):

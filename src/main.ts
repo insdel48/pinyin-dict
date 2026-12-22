@@ -2,7 +2,7 @@ import { connect, firstFetch } from './offline'
 import { duration, enter, fly, glide, leave, leaveInside, clearGhosts, pick, reduced, seen, shake } from './motion'
 import { listen, load } from './asr'
 import { unclear, uncertain, type Result } from './asr/decode'
-import { base, tone, wordIndex, matchWords, wordKey, expKey, type Dict } from './data/keys'
+import { base, tone, wordIndex, matchWords, wordKey, expKey, glossKey, type Dict, type Glossary } from './data/keys'
 import { paint, similar, contrasts } from './data/sounds'
 import { mouth } from './mouth'
 import { copy, tip } from './copy'
@@ -24,6 +24,7 @@ const speaker =
   '<svg width="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="wave" d="M16 8q4 4 0 8"/><path class="wave" d="M19 5q7 7 0 14"/></svg>'
 compare.innerHTML = speaker + copy.compare
 let dict: Dict,
+  glossary: Glossary = {},
   bases: Set<string>,
   words: Map<string, string[]>,
   key = '',
@@ -61,6 +62,15 @@ function speech(path: string, content: string, cls: string) {
   return player.media.has(path.normalize())
     ? `<button class="${cls}" data-audio="${path}"><span>${cls === 'exp' ? content.replace(/<ruby>(?:(?!<ruby>).)*$/, '<span class="tail">$&' + speaker + '</span>') + '</span>' : content + '</span>' + speaker}</button>`
     : `<div class="${cls}"><span>${content}</span></div>`
+}
+const wordAudio = (word: string, p: string) => 'audio/word/' + wordKey(word, p) + '.mp3'
+const expAudio = (what: string, reading: string, text: string) =>
+  'audio/exp/' + expKey(what, reading, text) + '.mp3'
+const recorded = (paths: string[]) => paths.filter((x) => player.media.has(x.normalize())).join(' ')
+/** 一个词的意思：文字、注音、录音。 */
+function meaning(word: string, p: string) {
+  const found = glossary[glossKey(word, p)]
+  return found && { text: found[0], html: ruby(...found), audio: expAudio(word, p.trim().replaceAll(' ', '-'), found[0]) }
 }
 const player = new Player(() => !!active || document.hidden)
 const reading = (on: boolean) => compare.setAttribute('aria-pressed', String(on))
@@ -107,24 +117,131 @@ function detail() {
   if (!entry)
     return `<button class="py solo" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>`
   const { pic, w, e, ep } = entry
-  return `<div class="letters">${syl(key)!
-    .c.map((c) => `<button data-char="${c}" aria-pressed="${c === char}">${c}</button>`)
-    .join('')}</div>
+  const shownWords = brief(w),
+    all = syl(key)!.c,
+    more = all.length > 1 ? copy.moreChars : w.length > shownWords.length ? copy.moreWords : ''
+  return `<div class="rail"><div class="letters">${letters(all)}</div>${more ? `<button id="more">${more}</button>` : ''}</div>
  <div class="hero"><button class="grid" data-read><span>${char}</span></button><div class="picture"><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>${pic ? `<button data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}</div></div>
- <div class="words">${w
-   .slice(0, 3)
-   .map(([word, p]) => speech('audio/word/' + wordKey(word, p) + '.mp3', ruby(word, p), 'word'))
-   .join('')}</div>
- ${speech('audio/exp/' + expKey(char, key, e) + '.mp3', ruby(e, ep), 'exp')}`
+ <div class="words">${shownWords.map(([word, p]) => term(word, p)).join('')}</div>
+ <div class="exps">${speech(expAudio(char, key, e), ruby(e, ep), 'exp')}${shownWords
+   .map(([word, p]) => {
+     const m = meaning(word, p)
+     return m ? speech(m.audio, m.html, 'exp').replace('class="exp"', 'class="exp" inert') : ''
+   })
+   .join('')}</div>`
+}
+// 字页一行放三个词，拼音太长就放两个，其余在「更多字」里。
+const brief = (w: [string, string][]) =>
+  w.slice(0, w.slice(0, 3).reduce((n, [, p]) => n + p.length, 0) > 40 ? 2 : 3)
+const letters = (all: string[]) =>
+  all.map((c) => `<button data-char="${c}" aria-pressed="${c === char}">${c}</button>`).join('')
+// 点一个词，下面换成这个词的意思。
+function term(word: string, p: string) {
+  const m = meaning(word, p),
+    audio = recorded([wordAudio(word, p), m?.audio ?? ''])
+  return m || audio
+    ? `<button class="word" ${m ? 'data-term aria-pressed="false"' : ''} ${audio ? `data-audio="${audio}"` : ''}><span>${ruby(word, p)}</span>${audio ? speaker : ''}</button>`
+    : `<div class="word"><span>${ruby(word, p)}</span></div>`
+}
+function explain(b: HTMLElement | null) {
+  const chosen = part('.words [aria-pressed=true]')
+  const terms = [...main.querySelectorAll('.words [data-term]')],
+    exps = [...main.querySelectorAll<HTMLElement>('.exps .exp')]
+  if (!terms.length || b === chosen) return
+  const next = exps[b ? terms.indexOf(b) + 1 : 0]
+  pick(part('.words')!, '[aria-pressed=true]', () =>
+    terms.forEach((t) => t.setAttribute('aria-pressed', String(t === b))),
+  )
+  for (const x of exps) x.inert = x !== next
+  enter([next], 'translateY(4px)')
+}
+// 「更多字」：左边是这个音的全部字，右边是选中那个字的意思和它的词。
+const story = () => {
+  const entry = dict.entries[char + '|' + key]
+  if (!entry) return ''
+  const { w, e, ep, pic } = entry
+  return `<div class="about"><button class="grid" data-read><span>${char}</span></button>${speech(expAudio(char, key, e), ruby(e, ep), 'exp')}${pic ? `<button class="photo" data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}</div>
+ <div class="terms">${w
+   .map(([word, p]) => {
+     const m = meaning(word, p),
+       audio = recorded([wordAudio(word, p), m?.audio ?? '']),
+       tag = audio ? 'button' : 'div'
+     return `<${tag} class="term" ${audio ? `data-audio="${audio}"` : ''}><span class="name">${ruby(word, p)}${audio ? speaker : ''}</span><span class="mean">${m?.html ?? ''}</span></${tag}>`
+   })
+   .join('')}</div>`
+}
+function morePage(k: string, c: string, still: boolean) {
+  const old = key,
+    from = part('.shelf [data-char][aria-pressed=true]')
+  key = k
+  char = syl(k)!.c.includes(c) ? c : (syl(k)!.c[0] ?? '')
+  const shelf = part('.shelf')
+  const chars = () => syl(k)!.c.length ? letters(syl(k)!.c) : ''
+  if (!shelf) {
+    main.innerHTML = `<section class="shelf card"><div class="tabs">${[1, 2, 3, 4]
+      .map((n) => {
+        const t = base(k) + n
+        return `<button class="cell ${t === k ? 'chosen' : ''}" data-key="${t}" ${syl(t)?.c.length ? '' : 'disabled'}><span class="py">${paint(t)}</span></button>`
+      })
+      .join('')}</div><div class="chars">${chars()}</div></section><section class="story card">${story()}</section>`
+    pictures()
+    part('.chars [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    return
+  }
+  const panel = part('.story')!,
+    list = part('.chars')!
+  if (!still) leaveInside(panel, '.terms')
+  if (old === k)
+    pick(list, '[aria-pressed=true]', () =>
+      list
+        .querySelectorAll<HTMLElement>('button')
+        .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.char === char))),
+    )
+  else {
+    pick(shelf, '.chosen', () =>
+      shelf.querySelectorAll<HTMLElement>('.cell').forEach((b) => b.classList.toggle('chosen', b.dataset.key === k)),
+    )
+    list.innerHTML = chars()
+    list.scrollTop = 0
+    if (!still) enter([list], 'translateY(12px)')
+  }
+  panel.innerHTML = story()
+  panel.scrollTop = 0
+  pictures()
+  if (still) return
+  const way = old === k ? toward(from, part('.chars [aria-pressed=true]')) : 'translateY(12px)'
+  enter(panel.querySelectorAll('.grid span,.exp,.photo,.terms'), way)
 }
 type Phrase = { path: string; word: string }
-const backWord = $('#backWord')
-function setHash(path: string, origin = '', phrase?: Phrase) {
-  history.pushState({ origin, phrase }, '', '#/' + path)
+// 「更多字」的返回：退回进来的那一页，换成现在选中的字，字飞回田字格。
+let homeward: (() => void) | undefined
+function goHome() {
+  if (homeward) return
+  const from = part('.grid span')?.getBoundingClientRect(),
+    path = '#/' + key + '/' + char
+  const land = () => {
+    homeward = undefined
+    history.replaceState({ ...history.state, inner: false }, '', path)
+    render()
+    const landing = part('.grid span')
+    if (from && landing) fly(landing, from)
+  }
+  if (!history.state?.inner) return land()
+  homeward = land
+  history.back()
+}
+const back = $('#back')
+function setHash(path: string, origin = '', phrase?: Phrase, inner = false) {
+  history.pushState({ origin, phrase, inner }, '', '#/' + path)
   render()
 }
 function select(k: string, c = syl(k)?.c[0], origin = anchor, phrase?: Phrase) {
   if (syl(k)) setHash(c ? k + '/' + c : k, origin, phrase)
+}
+// 在「更多字」里挑来挑去不算新的一页，按返回直接回到原来的画面。
+function browse(k: string, c = syl(k)?.c[0]) {
+  history.replaceState(history.state, '', '#/more/' + k + '/' + (c ?? ''))
+  render()
 }
 // 新内容从点的那个方向过来：往右点，就从右边进来。
 const toward = (from: Element | null, to: Element | null) => {
@@ -159,9 +276,9 @@ function resultPage(k: string, c: string, still: boolean) {
     return
   }
   const panel = part('.detail')!
-  const letters = panel.querySelector('.letters')
-  const chosen = () => (old === k ? letters?.querySelector('[aria-pressed=true]') : part('.chosen')) ?? null
-  if (old === k && (oldChar === char || !letters || !dict.entries[char + '|' + k])) {
+  const strip = panel.querySelector('.letters')
+  const chosen = () => (old === k ? strip?.querySelector('[aria-pressed=true]') : part('.chosen')) ?? null
+  if (old === k && (oldChar === char || !strip || !dict.entries[char + '|' + k])) {
     if (oldChar !== char) fillDetail()
     return
   }
@@ -172,14 +289,14 @@ function resultPage(k: string, c: string, still: boolean) {
   if (!still) leaveInside(panel, '.words')
   if (old === k) {
     // 同一个音换字：字条不动，只有选中框滑过去。
-    pick(letters!, '[aria-pressed=true]', () =>
-      letters!
+    pick(strip!, '[aria-pressed=true]', () =>
+      strip!
         .querySelectorAll('button')
         .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.char === char))),
     )
     const next = document.createElement('template')
     next.innerHTML = detail()
-    for (const part of ['.hero', '.words', '.exp'])
+    for (const part of ['.hero', '.words', '.exps'])
       panel.querySelector(part)!.replaceWith(next.content.querySelector(part)!)
     pictures()
     reveal(true)
@@ -198,11 +315,11 @@ function resultPage(k: string, c: string, still: boolean) {
   if (places[1] && spoken) glide(spoken, places[1], undefined, duration.swap)
   enter(
     [
-      old === k ? null : panel.querySelector('.letters'),
+      old === k ? null : panel.querySelector('.rail'),
       panel.querySelector('.grid span'),
       old === k ? panel.querySelector('.picture [data-read]') : panel.querySelector('.picture'),
       panel.querySelector('.words'),
-      panel.querySelector('.exp'),
+      panel.querySelector('.exps'),
       panel.querySelector('.solo'),
     ],
     way,
@@ -253,7 +370,7 @@ function reveal(smooth: boolean) {
 }
 function fitDetail() {
   if (!part('.letters')) return
-  const exp = part('.exp')!
+  const exp = part('.exps')!
   const terms = part('.words')!
   const phone = matchMedia('(max-width:600px)').matches
   const landscape = matchMedia('(min-width:901px) and (orientation:landscape)').matches
@@ -276,7 +393,8 @@ window.addEventListener('resize', () => {
   refit()
 })
 document.fonts.addEventListener('loadingdone', refit)
-function wordPage(keys: string[]) {
+const spoken = (path: string) => path.split('-').filter((k) => /^[a-z]+[1-5]$/.test(k))
+function wordPage(keys: string[], quiet = false) {
   const matches = matchWords(words, keys)
   main.innerHTML = (matches.length ? matches : [''])
     .map((w) => {
@@ -290,7 +408,9 @@ function wordPage(keys: string[]) {
                 .every((k, i) => k === keys[i] || (k.endsWith('5') && base(k) === base(keys[i]))),
           )?.[0]
           .split(' ') ?? keys
-      const path = 'audio/word/' + wordKey(w, spelling.map(tone).join(' ')) + '.mp3'
+      const p = spelling.map(tone).join(' '),
+        path = wordAudio(w, p),
+        m = meaning(w, p)
       let pic: string | undefined
       const buttons = spelling
         .map((k, i) => {
@@ -302,10 +422,11 @@ function wordPage(keys: string[]) {
           return `<button ${actual ? 'data-open="' + actual + '" data-letter="' + (c ?? '') + '"' : 'disabled'}><span class="py">${paint(k)}</span><span>${c ?? ''}</span></button>`
         })
         .join('')
-      return `<section class="wordpage card" data-word="${w}">${pic ? '<img alt="" src="' + root + 'pics/' + pic + '.webp">' : ''}<div>${buttons}</div>${player.media.has(path.normalize()) ? '<button data-audio="' + path + '" aria-label="' + w + '">' + speaker + '</button>' : ''}</section>`
+      return `<section class="wordpage card" data-word="${w}">${pic ? '<img alt="" src="' + root + 'pics/' + pic + '.webp">' : ''}<div>${buttons}</div>${player.media.has(path.normalize()) ? '<button data-audio="' + path + '" aria-label="' + w + '">' + speaker + '</button>' : ''}${m ? speech(m.audio, m.html, 'exp') : ''}</section>`
     })
     .join('')
   pictures()
+  if (quiet) return
   const audio = part('.wordpage [data-audio]')?.dataset.audio
   if (audio) void player.play(audio)
 }
@@ -350,13 +471,42 @@ function choose(field: keyof Selection, value: string) {
   }
 }
 let shown = ''
+// 词语的意思随后到，到了只补进眼前的内容：滚到哪、选中哪个、是不是在听都不动。没取到，下次换页或联网再取。
+let fetching = false
+async function loadGlossary() {
+  if (fetching) return
+  fetching = true
+  try {
+    glossary = await (await firstFetch('data/words.json')).json()
+  } catch (e) {
+    console.error(e)
+    fetching = false
+    return
+  }
+  const items = () => [...main.querySelectorAll<HTMLElement>('.word,.term,button:not(.exp)')],
+    panels = () => [...main.querySelectorAll('.letters,.story')]
+  const at = items().indexOf(document.activeElement as HTMLElement),
+    rolled = panels().map((x) => [x.scrollLeft, x.scrollTop]),
+    top = scrollY
+  if (shown === 'result') fillDetail()
+  else if (shown === 'more') {
+    part('.story')!.innerHTML = story()
+    pictures()
+  } else if (shown === 'phrase') wordPage(spoken(location.hash.split('/')[2]), true)
+  else return
+  panels().forEach((x, i) => x.scrollTo(rolled[i][0], rolled[i][1]))
+  window.scrollTo(0, top)
+  if (at >= 0) items()[at]?.focus({ preventScroll: true })
+  player.show?.()
+}
 function render(still = false) {
   if (!still) {
     silence()
     if (dialog.open) dialog.close()
   }
   if (!dict) return
-  const [page, c] = location.hash
+  if (!still) void loadGlossary()
+  const [page, c, d] = location.hash
     .slice(2)
     .split('/')
     .map((x) => {
@@ -367,7 +517,8 @@ function render(still = false) {
       }
     })
   const mode =
-    page === 'spell' ? 'manual' : page === 'word' && c ? 'phrase' : syl(page) ? 'result' : 'home'
+    page === 'spell' ? 'manual' : page === 'word' && c ? 'phrase' : page === 'more' && syl(c) ? 'more' : syl(page) ? 'result' : 'home'
+  const quiet = still
   still ||= !shown
   const turn = shown !== mode
   const before = seen(mic)
@@ -381,8 +532,10 @@ function render(still = false) {
     if (shown === 'result') leave(compare, 'result')
   }
   const phrase = history.state?.phrase
-  backWord.hidden = !phrase
-  backWord.textContent = phrase?.word ?? ''
+  back.hidden = !phrase && mode !== 'more'
+  back.classList.toggle('py', mode === 'more')
+  if (mode === 'more') back.innerHTML = paint(c)
+  else back.textContent = phrase?.word ?? ''
   document.body.className = shown = mode
   compare.hidden = mode !== 'result'
   if (mode !== 'result') others.replaceChildren()
@@ -391,19 +544,20 @@ function render(still = false) {
       b.setAttribute('aria-pressed', String(b.dataset.open === page))
       if (b.dataset.open === page) b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
-  if (mode !== 'result' || !part('.board')) window.scrollTo(0, 0)
+  if (!(mode === 'result' && part('.board')) && !(mode === 'more' && part('.shelf'))) window.scrollTo(0, 0)
   if (mode === 'result') resultPage(page, c, still)
+  else if (mode === 'more') morePage(c, d, still)
   else if (mode === 'manual') {
     selection = {}
     spell()
-  } else if (mode === 'phrase') wordPage(c.split('-').filter((k) => /^[a-z]+[1-5]$/.test(k)))
+  } else if (mode === 'phrase') wordPage(spoken(c), quiet)
   else main.replaceChildren()
   if (ready) say(mode === 'home' ? copy.prompt : '')
   if (still || !turn) return
   glide(mic, before, undefined, duration.flight)
   if (mode === 'home') enter([$('#examples')], 'translateY(16px)', duration.move)
   if (mode === 'result') enter([compare], 'translateX(12px)', duration.move)
-  if (mode === 'manual' || mode === 'phrase')
+  if (mode === 'manual' || mode === 'phrase' || mode === 'more')
     enter(main.children, 'translateY(16px)', duration.move, duration.exit / 3)
 }
 let kind = '',
@@ -577,7 +731,14 @@ document.addEventListener('click', (e) => {
   cancel()
   if (!dict) return
   const d = b.dataset
-  if (b === backWord) {
+  if (b === back && shown === 'more') {
+    goHome()
+  } else if (b.id === 'more') {
+    const from = part('.grid span')?.getBoundingClientRect()
+    setHash('more/' + key + '/' + char, anchor, history.state?.phrase, true)
+    const landing = part('.grid span')
+    if (from && landing) fly(landing, from)
+  } else if (b === back) {
     const from = part('.grid span')?.getBoundingClientRect(),
       letter = char
     setHash(history.state.phrase.path)
@@ -595,7 +756,10 @@ document.addEventListener('click', (e) => {
       if (done) reading(false)
     })
   }
-  else if ('read' in d) pronounce(key, true)
+  else if ('read' in d) {
+    explain(null)
+    pronounce(key, true)
+  }
   else if ('repeat' in d) {
     readGuide()
     // 只重演这个音的动作，不再从上一个口型变过来。
@@ -609,7 +773,11 @@ document.addEventListener('click', (e) => {
   else if ('retry' in d) {
     dialog.close()
     void record()
-  } else if (d.key) {
+  } else if (d.key && shown === 'more') {
+    if (d.key !== key) browse(d.key)
+    pronounce(d.key)
+  } else if (d.char && shown === 'more') browse(key, d.char)
+  else if (d.key) {
     if (d.key !== key) select(d.key, undefined, anchor, history.state?.phrase)
     pronounce(d.key)
   } else if (d.char) {
@@ -638,11 +806,17 @@ document.addEventListener('click', (e) => {
   } else if (d.head !== undefined) choose('head', d.head)
   else if (d.final) choose('final', d.final)
   else if (d.number) choose('number', d.number)
-  else if (d.audio) void player.play(d.audio)
+  else if ('term' in d && b.ariaPressed === 'true') explain(null)
+  else if (d.audio || 'term' in d) {
+    // 这个词还没有意思时，也不留着上一个词的。
+    if (b.matches('.word')) explain('term' in d ? b : null)
+    if (d.audio) void player.play(...d.audio.split(' '))
+  }
 })
 window.onpopstate = () => {
   cancel()
-  render()
+  if (homeward) homeward()
+  else render()
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -664,7 +838,11 @@ function network() {
   // 还没显示出来就恢复了，没有淡出可等。
   if (navigator.onLine && !status.getAnimations().length) status.textContent = ''
 }
-window.ononline = window.onoffline = network
+window.onoffline = network
+window.ononline = () => {
+  network()
+  if (dict) void loadGlossary()
+}
 // 淡出以后腾出位置。
 status.ontransitionend = () => {
   if (navigator.onLine) status.textContent = ''

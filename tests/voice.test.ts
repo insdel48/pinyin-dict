@@ -43,6 +43,8 @@ for word,py,heard in [('爸爸','bà ba','爸爸。'),('一百','yī bǎi','一�
 for heard in ['一拜。','一排','一摆弄','一板']:
     assert not accepted('一百','yī bǎi',heard), heard
 assert not jobs({'entries':{'啊|a1':{'e':'叫声','w':[['啊','ā']]}}})['word']
+text = '在学校里教我们读书写字的人。'
+assert list(jobs({'entries':{}}, {'老师|lǎo shī':[text,'']})['exp']) == ['${expKey('老师', 'lǎo-shī', '在学校里教我们读书写字的人。')}']
 assert exp_key('字','zi4','写字') != exp_key('字','zi4','汉字')
 `,
   ])

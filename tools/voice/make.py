@@ -33,7 +33,7 @@ def exp_key(char, key, text):
     return f"{char}-{key}-{digest:016x}"
 
 
-def jobs(data):
+def jobs(data, words={}):
     groups = {"word": {}, "exp": {}}
     for ident, entry in data["entries"].items():
         char, key = ident.split("|")
@@ -42,6 +42,9 @@ def jobs(data):
             if len(word) == 1:
                 continue
             groups["word"][word_key(word, pinyin)] = (word, pinyin)
+    for ident, (text, _) in words.items():
+        word, pinyin = ident.split("|")
+        groups["exp"][exp_key(word, pinyin.replace(" ", "-"), text)] = (text, None)
     return groups
 
 
@@ -200,7 +203,9 @@ def main():
     folder = ROOT / ("tests/fixtures" if args.sample else "public")
     source = args.dict or folder / ("dict.json" if args.sample else "data/dict.json")
     todo = []
-    for kind, items in jobs(json.loads(source.read_text())).items():
+    words = source.with_name("words.json")
+    words = json.loads(words.read_text()) if words.exists() else {}
+    for kind, items in jobs(json.loads(source.read_text()), words).items():
         names = list(items)[i-1::n]
         if args.only_missing:
             names = [name for name in names if not (folder / "audio" / kind / (name + ".mp3")).exists()]
