@@ -20,7 +20,7 @@ async function install() {
   const previous = old ? await manifest(old) : {}
   const shared = names.includes(startup) && (await caches.open(startup))
   const files = Object.keys(assets).filter((p) =>
-    /^(index\.html|assets\/.+\.(?:m?js|css|wasm)|fonts\/.+\.woff2|data\/(?:dict|audio|words)\.json|icon[^/]*\.(?:png|svg)|manifest\.webmanifest)$/.test(
+    /^(index\.html|assets\/.+\.(?:m?js|css|wasm|onnx)|fonts\/.+\.woff2|data\/(?:dict|audio|words)\.json|icon[^/]*\.(?:png|svg)|manifest\.webmanifest)$/.test(
       p,
     ),
   )

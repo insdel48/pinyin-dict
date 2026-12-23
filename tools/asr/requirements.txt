@@ -1,0 +1,9 @@
+numpy
+librosa
+pyworld
+setuptools<80
+pypinyin
+kaldi-native-fbank
+onnx
+onnxruntime
+torch

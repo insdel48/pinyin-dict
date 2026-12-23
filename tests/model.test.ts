@@ -25,23 +25,24 @@ it('所有音节都能按模型词表编码', () => {
 it('真人录音通过流式模型', async () => {
   configure()
   const stream = await createModel(
-    ['encoder', 'decoder', 'joiner'].map((n) => new Uint8Array(read('node_modules/.cache/model/' + n + '.onnx'))),
+    [...['encoder', 'decoder', 'joiner'].map((n) => 'node_modules/.cache/model/' + n), 'src/asr/syllable'].map(
+      (n) => new Uint8Array(read(n + '.onnx')),
+    ),
     tokens,
     new Map(),
   )
   for (const file of ['shi1', 'xing1', 'chen-shi1']) {
     const key = file.replace('chen-', '')
     const wav = read('tests/fixtures/' + file + '.wav'),
-      pcm = new Int16Array(wav.buffer, wav.byteOffset + 44, (wav.length - 44) / 2)
+      pcm = new Int16Array(wav.buffer, wav.byteOffset + wav.indexOf('data') + 8)
     const s = stream()
     for (let i = 0; i < pcm.length; i += 640)
       await s.push(Float32Array.from(pcm.subarray(i, i + 640), (x) => x / 32768))
     await s.push(new Float32Array(), true)
-    const r = s.result()
+    const r = await s.result()
     if (!('syllables' in r)) throw Error('没有识别出声音')
-    if (file === 'shi1') expect(r.syllables).toEqual(['shi1'])
+    expect(r.syllables).toEqual([key])
     expect(r.candidates.length).toBeGreaterThanOrEqual(4)
     expect(r.candidates.reduce((sum, c) => sum + c.p, 0)).toBeCloseTo(1)
-    expect(r.candidates.map((c) => c.key)).toContain(key)
   }
 }, 30000)

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { readFileSync } from 'node:fs'
 import { files } from './model-cache.mjs'
+import { voice } from './voice.mjs'
 const dict = JSON.parse(readFileSync('dist/data/dict.json'))
 const most = Object.keys(dict.syllables).sort(
   (a, b) => dict.syllables[b].c.length - dict.syllables[a].c.length,
@@ -18,7 +19,7 @@ const browser = await chromium.launch({
   args: [
     '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream',
-    '--use-file-for-fake-audio-capture=' + resolve('tests/fixtures/shi1.wav'),
+    '--use-file-for-fake-audio-capture=' + voice,
   ],
 })
 try {
