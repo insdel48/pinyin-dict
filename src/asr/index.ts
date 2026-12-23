@@ -6,8 +6,9 @@ let worker: Worker,
   id = 0
 let current:
   | {
-      preview: (rev: number, parts: string[], result: Result) => void
+      again: () => void
       stop: () => void
+      close: () => void
       resolve: (r: Result) => void
       reject: (e: Error) => void
     }
@@ -33,7 +34,8 @@ export function load(
         onProgress(data.progress, !!data.downloading)
         if (data.progress === 1) resolve()
       } else if (data.id === id) {
-        if (data.revision !== undefined) return current?.preview(data.revision, data.parts, data.result)
+        if (data.again) return current?.again()
+        current?.close()
         current?.resolve(data.result)
         current = undefined
       }
@@ -61,30 +63,34 @@ export function listen({ onOpen, onLevel, onThink }: Hooks) {
     ctx: AudioContext | undefined,
     timer: number
   const endpoint = new Endpoint()
+  let asked = false
   let resolve!: (r: Result) => void, reject!: (e: Error) => void
   const result = new Promise<Result>((ok, no) => {
     resolve = ok
     reject = no
   })
-  let cached: Result | undefined
-  function stop() {
-    if (stopped) return
+  function close() {
     stopped = true
     window.clearTimeout(timer)
     stream?.getTracks().forEach((t) => t.stop())
-    void ctx?.close()
-    if (cached) resolve(cached)
-    else if (endpoint.heard) {
+    if (ctx?.state !== 'closed') void ctx?.close()
+  }
+  function stop() {
+    if (stopped) return
+    close()
+    if (endpoint.heard) {
       onThink()
       worker.postMessage({ end: true, id: session })
     } else resolve({ silent: true })
   }
   current = {
     stop,
+    close,
     resolve,
     reject,
-    preview(rev, parts, result) {
-      if (!stopped && endpoint.preview(rev, parts)) cached = result
+    again() {
+      endpoint.again()
+      asked = false
     },
   }
   async function start() {
@@ -107,7 +113,7 @@ export function listen({ onOpen, onLevel, onThink }: Hooks) {
     if (stopped) return
     const node = new AudioWorkletNode(ctx, 'capture', { channelCount: 1, channelCountMode: 'explicit' })
     worker.postMessage({ begin: true })
-    timer = window.setTimeout(stop, 6500)
+    timer = window.setTimeout(stop, 15000)
     let open = false
     node.port.onmessage = ({ data: x }: { data: Float32Array }) => {
       if (stopped) return
@@ -116,13 +122,13 @@ export function listen({ onOpen, onLevel, onThink }: Hooks) {
         onOpen()
       }
       const rms = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / x.length)
-      const revision = endpoint.revision
-      const { level, done, peek } = endpoint.update(rms)
-      if (revision !== endpoint.revision) cached = undefined
+      const { level, done } = endpoint.update(rms)
       onLevel(level)
       worker.postMessage({ pcm: x }, [x.buffer])
-      if (peek) worker.postMessage({ peek: true, revision: endpoint.revision, id: session })
-      if (done) stop()
+      if (!done || asked) return
+      if (!endpoint.heard) return stop()
+      asked = true
+      worker.postMessage({ pause: true, id: session })
     }
     ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination)
   }

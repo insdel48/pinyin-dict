@@ -53,47 +53,38 @@ export async function createModel(
     const out = (await dec.run({ y })).decoder_out.data as Float32Array
     missing.forEach((h, i) => cache.set(context(h), out.slice(i * dim, (i + 1) * dim)))
   }
-  const fixed = new Search(lex, words).histories
-  await predict(fixed)
-  const fixedRows = new Map(fixed.map((h, i) => [context(h), i]))
-  const capacity = fixed.length + 24
-  const d = new Float32Array(capacity * dim),
-    e = new Float32Array(d.length)
-  fixed.forEach((h, i) => d.set(cache.get(context(h))!, i * dim))
   async function step(search: Search, frame: Float32Array) {
-    const extra = search.beamHistories.filter((h) => !fixedRows.has(context(h)))
-    await predict(extra)
-    const more = new Map<number, number>()
-    extra.forEach((h, i) => {
-      more.set(context(h), fixed.length + i)
-      d.set(cache.get(context(h))!, (fixed.length + i) * dim)
+    const live = search.histories
+    await predict(live)
+    const n = live.length,
+      d = new Float32Array(n * dim),
+      e = new Float32Array(n * dim)
+    live.forEach((h, i) => {
+      d.set(cache.get(context(h))!, i * dim)
+      e.set(frame, i * dim)
     })
-    const n = fixed.length + extra.length
-    e.set(frame)
-    for (let i = 1; i < n; i *= 2) e.copyWithin(i * dim, 0, Math.min(i, n - i) * dim)
-    const tensor = (a: Float32Array) => new Tensor('float32', a.subarray(0, n * dim), [n, dim])
-    const logits = (await join.run({ encoder_out: tensor(e), decoder_out: tensor(d) })).logit
-      .data as Float32Array
+    const logits = (
+      await join.run({
+        encoder_out: new Tensor('float32', e, [n, dim]),
+        decoder_out: new Tensor('float32', d, [n, dim]),
+      })
+    ).logit.data as Float32Array
     const rows = new Map<number, Float32Array>()
-    search.step((h) => {
-      const id = context(h),
-        idx = fixedRows.get(id) ?? more.get(id)!
-      const old = rows.get(idx)
-      if (old) return old
-      const a = logits.subarray(idx * vocab, (idx + 1) * vocab)
+    live.forEach((h, i) => {
+      const a = logits.subarray(i * vocab, (i + 1) * vocab)
       let max = a[0]
-      for (let i = 72; i < vocab; i++) if (a[i] > max) max = a[i]
+      for (let j = 72; j < vocab; j++) if (a[j] > max) max = a[j]
       let sum = Math.exp(a[0] - max)
-      for (let i = 72; i < vocab; i++) sum += Math.exp(a[i] - max)
+      for (let j = 72; j < vocab; j++) sum += Math.exp(a[j] - max)
       const z = max + Math.log(sum)
       a[0] -= z
-      for (let i = 72; i < vocab; i++) a[i] -= z
-      rows.set(idx, a)
-      return a
+      for (let j = 72; j < vocab; j++) a[j] -= z
+      rows.set(context(h), a)
     })
+    search.step((h) => rows.get(context(h))!)
   }
   function stream() {
-    let search = new Search(lex, words)
+    const search = new Search(lex, words)
     const state: Record<string, Tensor> = {}
     for (const input of enc.inputMetadata.slice(1)) {
       if (!input.isTensor) throw Error('缓存格式不匹配')
@@ -127,21 +118,7 @@ export async function createModel(
         left = 1
       }
     }
-    async function peek() {
-      // 补静音只作用于副本，继续拼读时仍从原来的缓存和未处理帧接着算。
-      const saved = { search, state: { ...state }, samples, left }
-      search = search.fork()
-      try {
-        await push(new Float32Array(), true)
-        return { result: search.result(), parts: search.parts }
-      } finally {
-        search = saved.search
-        Object.assign(state, saved.state)
-        samples = saved.samples
-        left = saved.left
-      }
-    }
-    return { push, peek, result: () => search.result() }
+    return { push, result: () => search.result() }
   }
   await stream().push(new Float32Array(T * 160 + 120))
   return stream

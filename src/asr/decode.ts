@@ -67,7 +67,14 @@ type Path = { history: number[]; keys: string[]; pending: number; score: number 
 export type Row = (history: number[]) => ArrayLike<number>
 export const context = (h: number[]) => h.at(-2)! * 300 + h.at(-1)!
 const start = [-1, 0]
-// Zipformer 的修改版 RNN-T 每帧至多吐一个单位。单音节共享前缀，任何前缀都不裁剪。
+// 比眼下最像的差出这么多（自然对数）就不再往下算。原先一千多个音每帧全算，电脑上都快赶不上说话。
+const BEAM = 8
+const prune = (score: ArrayLike<number>, drop: (i: number) => void) => {
+  let best = -Infinity
+  for (let i = 0; i < score.length; i++) if (score[i] > best) best = score[i]
+  for (let i = 0; i < score.length; i++) if (score[i] < best - BEAM) drop(i)
+}
+// Zipformer 的修改版 RNN-T 每帧至多吐一个单位。单音节共享前缀。
 export class Search {
   private nodes = [{ history: start, parent: 0, key: '', score: 0 }]
   private suffix?: Float64Array
@@ -96,32 +103,33 @@ export class Search {
         this.nodes.push({ history: [...start, ...seq].slice(-2), parent, key, score: -Infinity })
     }
   }
-  fork() {
-    const copy = new Search(new Map(), this.words)
-    copy.nodes = this.nodes.map((n) => ({ ...n }))
-    copy.edges = this.edges
-    copy.beam = this.beam
-    copy.suffix = this.suffix?.slice()
-    return copy
-  }
-  get parts() {
-    return this.beam.find((p) => !p.pending && p.keys.length)?.keys ?? []
-  }
+  /** 下一帧要算的上文，不重复。 */
   get histories() {
-    return this.nodes.map((n) => n.history)
-  }
-  get beamHistories() {
-    return this.beam.map((p) => p.history)
+    const live = new Map<number, number[]>()
+    this.nodes.forEach((n, i) => {
+      if (n.score > -Infinity || (this.suffix && this.suffix[i] > -Infinity)) live.set(context(n.history), n.history)
+    })
+    for (const p of this.beam) live.set(context(p.history), p.history)
+    return [...live.values()]
   }
   step(row: Row) {
     for (let i = this.nodes.length - 1; i >= 0; i--) {
       const n = this.nodes[i],
-        parent = this.nodes[n.parent]
-      const blank = row(n.history)[0],
-        emit = i ? row(parent.history)[n.history[1]] : -Infinity
+        parent = this.nodes[n.parent],
+        tail = this.suffix
+      const stay = n.score > -Infinity || (tail && tail[i] > -Infinity),
+        come = i && (parent.score > -Infinity || (tail && tail[n.parent] > -Infinity))
+      if (!stay && !come) continue
+      const blank = stay ? row(n.history)[0] : -Infinity,
+        emit = come ? row(parent.history)[n.history[1]] : -Infinity
       n.score = add(n.score + blank, parent.score + emit)
-      if (this.suffix) this.suffix[i] = add(this.suffix[i] + blank, this.suffix[n.parent] + emit)
+      if (tail) tail[i] = add(tail[i] + blank, tail[n.parent] + emit)
     }
+    prune(
+      this.nodes.map((n) => n.score),
+      (i) => (this.nodes[i].score = -Infinity),
+    )
+    if (this.suffix) prune(this.suffix, (i) => (this.suffix![i] = -Infinity))
     const paths = new Map<string, Path>()
     function merge(path: Path) {
       const id = path.keys.join(' ') + ':' + path.pending

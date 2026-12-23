@@ -52,6 +52,9 @@ async function rush(page, taps) {
       const old = document.querySelectorAll('.ghost:not(.flyer)')
       if (old.length > 4) bad.add('旧画面堆积')
       for (const g of old) if (!g.inert) bad.add('旧画面能点')
+      const seen = (el) => Number(getComputedStyle(el).opacity) > 0.15
+      if ([...document.querySelectorAll('body > .ghost:not(.flyer)')].some(seen) && [...document.querySelectorAll('body > main > *')].some(seen))
+        bad.add('新旧画面叠在一起')
       if (window.watching) requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -348,6 +351,26 @@ try {
   assert.equal(await page.innerText('#hint'), '我在听')
   await page.tap('#home')
   assert.equal(await page.locator('.listening,.thinking').count(), 0)
+
+  // 首页和结果页读一个音：只点一下，停口自己出结果，旧画面不和新画面叠着。
+  for (const hash of ['', '#/ma1']) {
+    const mic = await open({}, hash)
+    assert.deepEqual(await rush(mic, [['#mic', 3500]]), [])
+    await mic.waitForURL('**/#/shi1/*', { timeout: 6000 })
+    // 光圈再大也不碰到旁边的字。
+    await mic.goto('about:blank')
+    await mic.goto(url)
+    await mic.waitForSelector('#mic:enabled')
+    await mic.tap('#mic')
+    await mic.waitForSelector('.listening')
+    const gap = await mic.evaluate(() => {
+      const m = document.querySelector('#mic'), r = m.getBoundingClientRect()
+      const swell = 1.02 + Number(getComputedStyle(m).getPropertyValue('--swell'))
+      return document.querySelector('#hint').getBoundingClientRect().top - (r.top + r.height / 2 + r.height * 0.6 * swell)
+    })
+    assert(gap >= 0, '光圈压到字 ' + gap)
+    await mic.close()
+  }
 
   await page.close()
 

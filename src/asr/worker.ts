@@ -47,8 +47,9 @@ self.onmessage = ({ data }) => {
       if (data.url) return init(data.url, data.dictionary)
       if (data.begin) stream = factory()
       if (data.pcm) await stream.push(data.pcm)
-      if (data.peek) postMessage({ id: data.id, revision: data.revision, ...(await stream.peek()) })
-      if (data.end) {
+      // 停下来了，可刚才没认出音（碰了一下桌子、咳嗽），接着听。
+      if (data.pause && 'silent' in stream.result()) return postMessage({ id: data.id, again: true })
+      if (data.pause || data.end) {
         await stream.push(new Float32Array(), true)
         postMessage({ id: data.id, result: stream.result() })
       }
