@@ -51,15 +51,16 @@ function settled<T>(el: Element, measure: () => T): T {
   return result
 }
 
-/** 新内容出现。减少动态效果时只淡入。 */
+/** 新内容出现。旧画面还在淡就让它先走，两层字不叠在一起。减少动态效果时只淡入。 */
 export function enter(els: Iterable<Element | null>, from = 'translateY(12px)', time = duration.swap, step = 0) {
   let i = 0
+  const wait = [...ghosts.keys()].some((g) => g.inert) ? (duration.exit * 2) / 3 : 0
   for (const el of els)
     if (el)
       play(
         el,
         reduced.matches ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }],
-        { time: reduced.matches ? duration.exit : time, delay: reduced.matches ? 0 : step * i++ },
+        { time: reduced.matches ? duration.exit : time, delay: reduced.matches ? 0 : wait + step * i++ },
       )
 }
 

@@ -1,54 +1,44 @@
-import { base } from '../data/keys'
-import { spelling } from './decode'
-import keys from './keys.json'
+// 每个音频块 40 ms。
+const ms = (n: number) => Math.round(n / 40)
+/** 说完停这么久就出结果。 */
+export const PAUSE = 920
 
-const names = new Set(
-  'bo po mo fo de te ne le ge ke he ji qi xi zhi chi shi ri zi ci si yi wu yu a o e'.split(' '),
-)
-export function needsPause(parts: string[], durationMs: number) {
-  if (parts.length === 1) return durationMs <= 360 && names.has(base(parts[0]))
-  return parts.length === 2 && keys.some((k) => spelling([...parts, k]).length === 1)
-}
-
-// 每个音频块 40 ms。短暂停口时先试解码，继续发声便丢弃试解结果。
 export class Endpoint {
   private floor = 0.003
   private peak = 0.02
   private loud = 0
   private quiet = 0
   private elapsed = 0
-  private first = 0
-  private hold = false
-  private checked = false
-  revision = 0
+  private last: number[] = []
   heard = false
 
-  preview(revision: number, parts: string[]) {
-    if (revision !== this.revision) return false
-    this.checked = true
-    this.hold = needsPause(parts, (this.elapsed - this.quiet - this.first + 1) * 40)
-    return true
+  /** 刚才那点动静不是在读拼音，接着等。 */
+  again() {
+    this.heard = false
+    this.loud = this.quiet = 0
   }
 
   update(rms: number) {
     this.elapsed++
-    this.peak = Math.max(this.peak * 0.98, rms)
-    const voiced = rms > Math.max(0.0015, this.floor * 3, this.peak * 0.045)
+    // 手指碰屏幕那一下很响但只有一瞬，不拿它当读音的大小。
+    this.peak = Math.max(this.peak * 0.99, Math.min(rms, this.last.at(-1) ?? 0))
+    this.last = [...this.last, rms].slice(-ms(PAUSE))
+    // 停口后手机会自动放大环境声，所以拿刚才读的声音作比，不能只看有没有声音。
+    const voiced = rms > Math.max(0.0015, this.floor * 3, this.peak * 0.25)
     if (!voiced) this.floor += (rms - this.floor) * (rms < this.floor ? 0.3 : 0.01)
     this.loud = voiced ? this.loud + 1 : 0
-    if (!this.heard && this.loud >= 2) {
-      this.first = this.elapsed - 1
-      this.heard = true
-    }
-    if (voiced) {
-      this.revision++
-      this.checked = false
-    }
     this.quiet = voiced ? 0 : this.quiet + 1
+    if (!this.heard && this.loud >= 2) {
+      this.heard = true
+      this.elapsed = 0
+    }
+    // 四周一直有响声（风扇、空调）：整整一秒又平又比读音小，也是说完了。
+    const top = Math.max(...this.last)
+    const steady = this.last.length === ms(PAUSE) && top < this.peak * 0.5 && top < Math.min(...this.last) * 1.6
     return {
-      level: rms / this.peak,
-      peek: this.heard && this.quiet === 7,
-      done: this.checked && this.quiet >= (this.hold ? 23 : 11),
+      level: Math.min(1, rms / this.peak),
+      /** 说完了，或者一直没开口。 */
+      done: (this.heard && (steady || this.quiet >= ms(PAUSE))) || this.elapsed >= ms(6500),
     }
   }
 }
