@@ -2,11 +2,12 @@ import { Tensor, InferenceSession as Session, env } from 'onnxruntime-web'
 import { Reader } from 'protobufjs/minimal.js'
 import { context, Search, lexicon } from './decode'
 import { fbank } from './fbank'
+import { base, initial } from '../data/keys'
 
 // ONNX ModelProto.metadata_props (field 14). Skip weights without decoding the graph.
 function metadata(bytes: Uint8Array) {
   const r = Reader.create(bytes),
-    props: Record<string, number> = {}
+    props: Record<string, string> = {}
   while (r.pos < r.len) {
     const tag = r.uint32()
     if (tag >>> 3 !== 14) {
@@ -22,29 +23,46 @@ function metadata(bytes: Uint8Array) {
       else if (field === 18) value = item.string()
       else item.skipType(field & 7)
     }
-    props[name] = Number(value)
+    props[name] = value
   }
   return props
 }
+const text = (bytes: Uint8Array, name: string) => metadata(bytes)[name]
+const number = (bytes: Uint8Array, name: string) => Number(text(bytes, name))
 export function configure(wasm?: ArrayBuffer, mjs?: string) {
   env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(3, navigator.hardwareConcurrency) : 1
   if (mjs) env.wasm.wasmPaths = { mjs }
   if (wasm) env.wasm.wasmBinary = wasm
 }
 export async function createModel(
-  [encoder, decoder, joiner]: Uint8Array[],
+  [encoder, decoder, joiner, syllable]: Uint8Array[],
   tokens: string,
   words: Map<string, string[]>,
   extra: string[] = [],
 ) {
-  const { T, decode_chunk_len: stride } = metadata(encoder)
-  const { context_size, vocab_size: vocab } = metadata(decoder)
-  const { joiner_dim: dim } = metadata(joiner)
-  if (!stride || !T || context_size !== 2 || !dim || !vocab) throw Error('模型格式不匹配')
-  const [enc, dec, join] = await Promise.all(
-    [encoder, decoder, joiner].map((b) => Session.create(b, { executionProviders: ['wasm'] })),
+  const T = number(encoder, 'T'),
+    stride = number(encoder, 'decode_chunk_len'),
+    vocab = number(decoder, 'vocab_size'),
+    dim = number(joiner, 'joiner_dim')
+  if (!stride || !T || number(decoder, 'context_size') !== 2 || !dim || !vocab) throw Error('模型格式不匹配')
+  const [enc, dec, join, syl] = await Promise.all(
+    [encoder, decoder, joiner, syllable].map((b) => Session.create(b, { executionProviders: ['wasm'] })),
   )
   const lex = lexicon(tokens, words, extra)
+  // 声母、韵母、声调各自打分，一个音的分是三样相加。
+  const classes: string[][] = JSON.parse(text(syllable, 'classes'))
+  const at = classes.map((c, i) => new Map(c.map((x, j) => [x, j + classes.slice(0, i).flat().length])))
+  const places = [...lex.keys()].flatMap((key) => {
+    const head = initial(key)
+    const ids = [head, base(key).slice(head.length), key.at(-1)!].map((x, i) => at[i].get(x))
+    return ids.includes(undefined) ? [] : [[key, ids as number[]] as const]
+  })
+  async function rate(frames: Float32Array[]) {
+    const x = new Float32Array(frames.length * dim)
+    frames.forEach((f, i) => x.set(f, i * dim))
+    const y = (await syl.run({ x: new Tensor('float32', x, [1, frames.length, dim]) })).y.data as Float32Array
+    return new Map(places.map(([key, ids]) => [key, ids.reduce((s, i) => s + y[i], 0)]))
+  }
   const cache = new Map<number, Float32Array>()
   async function predict(histories: number[][]) {
     const missing = histories.filter((h) => !cache.has(context(h)))
@@ -95,6 +113,7 @@ export async function createModel(
           ? new Tensor('int64', new BigInt64Array(count), shape)
           : new Tensor('float32', new Float32Array(count), shape)
     }
+    let frames: Float32Array[] = []
     let samples = new Float32Array(0),
       left = 0
     async function push(x: Float32Array, finish = false) {
@@ -113,12 +132,17 @@ export async function createModel(
         const out = await enc.run({ ...state, x: new Tensor('float32', features, [1, T, 80]) })
         for (const name in state) state[name] = out['new_' + name]
         const data = out.encoder_out.data as Float32Array
-        for (let i = 0; i < data.length; i += dim) await step(search, data.subarray(i, i + dim))
+        for (let i = 0; i < data.length; i += dim) {
+          await step(search, data.subarray(i, i + dim))
+          frames.push(data.slice(i, i + dim))
+          // 开口前只留半秒多，等多久才读都一样。
+          if (search.idle) frames = frames.slice(-15)
+        }
         samples = samples.slice((stride + left - 1) * 160)
         left = 1
       }
     }
-    return { push, result: () => search.result() }
+    return { push, result: async () => search.result(frames.length ? await rate(frames) : undefined) }
   }
   await stream().push(new Float32Array(T * 160 + 120))
   return stream

@@ -3,7 +3,7 @@ import keys from './keys.json'
 export type Candidate = { key: string; p: number }
 export type Result = { silent: true } | { syllables: string[]; candidates: Candidate[]; words: string[] }
 export const unclear = (c: Candidate[]) => !c.length || c[0].p < 0.18
-export const uncertain = (c: Candidate[]) => c.length > 1 && c[0].p < 0.55
+export const uncertain = (c: Candidate[]) => c.length > 1 && c[0].p < 0.8
 export function units(key: string) {
   const head = initial(key),
     tail = tone(key).slice(head.length)
@@ -69,6 +69,9 @@ export const context = (h: number[]) => h.at(-2)! * 300 + h.at(-1)!
 const start = [-1, 0]
 // 比眼下最像的差出这么多（自然对数）就不再往下算。原先一千多个音每帧全算，电脑上都快赶不上说话。
 const BEAM = 8
+// 逐帧得分在单个音里占的份量；没排上的音按差这么多算。
+const SHARE = 0.3
+const FAR = 10
 const prune = (score: ArrayLike<number>, drop: (i: number) => void) => {
   let best = -Infinity
   for (let i = 0; i < score.length; i++) if (score[i] > best) best = score[i]
@@ -158,7 +161,12 @@ export class Search {
       this.suffix[0] = 0
     }
   }
-  result(): Result {
+  /** 还没听到读音。 */
+  get idle() {
+    return !this.beam[0].keys.length && !this.beam[0].pending && this.nodes.every((n) => n.score <= this.nodes[0].score)
+  }
+  /** syllable：专听单个音节的那一层给每个音打的分，只读一个音时和逐帧的得分合起来排。 */
+  result(syllable?: Map<string, number>): Result {
     const complete = this.beam.find((p) => !p.pending && p.keys.length)
     const ranked = this.nodes
       .filter((n) => n.key && Number.isFinite(n.score))
@@ -190,7 +198,13 @@ export class Search {
       const words = matchWords(this.words, syllables)
       return { syllables, candidates: [], words }
     }
-    return single(ranked)
+    if (!syllable) return single(ranked)
+    const heard = new Map(ranked.map((n) => [n.key, Math.max(-FAR, n.score - ranked[0].score)]))
+    return single(
+      Array.from(syllable, ([key, score]) => ({ key, score: score + SHARE * (heard.get(key) ?? -FAR) })).sort(
+        (a, b) => b.score - a.score,
+      ),
+    )
   }
 }
 function single(ranked: { key: string; score: number }[]): Result {

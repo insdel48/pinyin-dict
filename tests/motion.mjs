@@ -1,9 +1,9 @@
 // 动效的规矩：能打断、不残留、不移动版面、正在读的看得见、减少动态效果时不移动。
 import { chromium } from 'playwright'
-import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { files } from './model-cache.mjs'
+import { voice } from './voice.mjs'
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({
@@ -11,7 +11,7 @@ const browser = await chromium.launch({
   args: [
     '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream',
-    '--use-file-for-fake-audio-capture=' + resolve('tests/fixtures/shi1.wav'),
+    '--use-file-for-fake-audio-capture=' + voice,
     '--autoplay-policy=no-user-gesture-required',
   ],
 })

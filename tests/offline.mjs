@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, extname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { files } from './model-cache.mjs'
+import { voice } from './voice.mjs'
 
 const built = readFileSync('dist/sw.js', 'utf8')
 const header = built.split('\n')[0]
@@ -78,7 +79,7 @@ const browser = await chromium.launch({
   args: [
     '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream',
-    '--use-file-for-fake-audio-capture=' + resolve('tests/fixtures/shi1.wav'),
+    '--use-file-for-fake-audio-capture=' + voice,
   ],
 })
 async function session() {

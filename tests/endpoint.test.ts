@@ -34,7 +34,7 @@ it('一直没人开口，六秒半后结束', () => {
 it.each([0, 0.004, 0.012, 0.02])('真人读完，四周有响声 %s 时也自动结束', (noise) => {
   for (const file of ['shi1', 'xing1', 'chen-shi1']) {
     const wav = readFileSync('tests/fixtures/' + file + '.wav')
-    const pcm = Float32Array.from(new Int16Array(wav.buffer, wav.byteOffset + 44, (wav.length - 44) / 2), (x) => x / 32768)
+    const pcm = Float32Array.from(new Int16Array(wav.buffer, wav.byteOffset + wav.indexOf('data') + 8), (x) => x / 32768)
     const top = pcm.reduce((a, b) => Math.max(a, Math.abs(b)), 0)
     const levels: number[] = []
     let seed = 1,
