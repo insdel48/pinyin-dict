@@ -5,9 +5,9 @@ import { Endpoint, PAUSE } from '../src/asr/endpoint'
 const run = (mic: Endpoint, levels: number[]) => levels.findIndex((x) => mic.update(x).done)
 const quiet = PAUSE / 40
 
-it('说完停大约一秒就结束，不用再点', () => {
-  expect(PAUSE).toBeGreaterThanOrEqual(850)
-  expect(PAUSE).toBeLessThanOrEqual(1100)
+it('说完停半秒就结束，不用再点', () => {
+  expect(PAUSE).toBeGreaterThanOrEqual(450)
+  expect(PAUSE).toBeLessThanOrEqual(600)
   const mic = new Endpoint()
   expect(run(mic, [...Array(10).fill(0), ...Array(15).fill(0.1)])).toBe(-1)
   expect(run(mic, Array(60).fill(0))).toBe(quiet - 1)
@@ -25,7 +25,10 @@ it('孤立的一次轻碰不算开口；不是读音的动静过后重新等', (
   mic.update(0.1)
   mic.update(0.1)
   expect(run(mic, Array(30).fill(0))).toBe(quiet - 1)
+  // 短音可能还没认完，头几次先别重来。
   mic.again()
+  expect(mic.update(0).done).toBe(true)
+  for (let i = 0; i < 9; i++) mic.again()
   expect(run(mic, Array(30).fill(0))).toBe(-1)
 })
 it('一直没人开口，六秒半后结束', () => {
