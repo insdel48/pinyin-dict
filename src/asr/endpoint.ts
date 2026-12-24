@@ -1,7 +1,7 @@
 // 每个音频块 40 ms。
 const ms = (n: number) => Math.round(n / 40)
 /** 说完停这么久就出结果。 */
-export const PAUSE = 920
+export const PAUSE = 520
 
 export class Endpoint {
   private floor = 0.003
@@ -12,10 +12,13 @@ export class Endpoint {
   private last: number[] = []
   heard = false
 
-  /** 刚才那点动静不是在读拼音，接着等。 */
+  private asked = 0
+
+  /** 停下来了却没认出音。识别比声音晚小半秒，先多问几次；还没有，就是碰桌子、咳嗽，重新等开口。 */
   again() {
+    if (++this.asked < ms(400)) return
     this.heard = false
-    this.loud = this.quiet = 0
+    this.loud = this.quiet = this.asked = 0
   }
 
   update(rms: number) {
@@ -30,9 +33,9 @@ export class Endpoint {
     this.quiet = voiced ? 0 : this.quiet + 1
     if (!this.heard && this.loud >= 2) {
       this.heard = true
-      this.elapsed = 0
+      this.elapsed = this.asked = 0
     }
-    // 四周一直有响声（风扇、空调）：整整一秒又平又比读音小，也是说完了。
+    // 四周一直有响声（风扇、空调）：停口这么久都又平又比读音小，也是说完了。
     const top = Math.max(...this.last)
     const steady = this.last.length === ms(PAUSE) && top < this.peak * 0.5 && top < Math.min(...this.last) * 1.6
     return {
