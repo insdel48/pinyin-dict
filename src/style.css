@@ -1748,6 +1748,10 @@ dialog h2 {
   }
 }
 @media (max-width: 600px) and (max-height: 695px) {
+  .wordpage :is([data-open], button:disabled) {
+    font-size: 8.5dvh;
+    padding: 6px 12px;
+  }
   .hero .grid {
     --size: min(100cqh - 10px, 34cqw);
   }
