@@ -32,7 +32,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-`npm test` 首次运行会下载并校验测试模型，保存在 `node_modules/.cache/model/`。浏览器测试自行启动生产预览，用本地识别文件和样本配音补齐测试环境，检查假麦克风、断网重开、下载失败重试、词语与单字切换、20 字横滑和六种屏幕的深浅色布局。还会在 1152×620、800×1180、390×780 下逐条检查字页和「更多字」的注音字号、触控区和内容边界。单独运行 `node tests/browser.mjs 截图目录` 可以保存截图。手工预览用 `npm exec vite preview`。
+`npm test` 首次运行会下载并校验测试模型，保存在 `node_modules/.cache/model/`。浏览器测试自行启动生产预览，用本地识别文件和样本配音补齐测试环境，检查假麦克风、断网重开、下载失败重试、词语与单字切换、20 字横滑和八种屏幕的深浅色布局。还会在 1152×620、800×1180、390×780 下逐条检查字页和「更多字」的注音字号、触控区和内容边界。单独运行 `node tests/browser.mjs 截图目录` 可以保存截图。手工预览用 `npm exec vite preview`。
 
 GitHub Actions 在推送和合并请求时执行上述检查，只有 main 推送通过后才发布。仓库 Pages 发布来源需选 GitHub Actions。
 

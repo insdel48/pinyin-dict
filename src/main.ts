@@ -415,6 +415,7 @@ function fillDetail() {
   pictures()
   const letters = panel.querySelector<HTMLElement>('.letters')
   if (!letters) return
+  letters.onscroll = () => fadeEdge(letters)
   letters.onwheel = (e) => {
     if (e.deltaX || e.ctrlKey) return
     const before = letters.scrollLeft
@@ -423,6 +424,12 @@ function fillDetail() {
   }
   reveal(false)
   fitDetail()
+}
+function fadeEdge(el: HTMLElement) {
+  const remaining = el.matches('.letters')
+    ? el.scrollWidth - el.clientWidth - el.scrollLeft
+    : el.scrollHeight - el.clientHeight - el.scrollTop
+  el.classList.toggle('has-more', remaining > 1)
 }
 // 选中的字在字条外时，滚到看得见的地方。
 function reveal(smooth: boolean) {
@@ -436,6 +443,7 @@ function reveal(smooth: boolean) {
     chosen.offsetLeft + chosen.offsetWidth > rail.scrollLeft + rail.clientWidth
   )
     rail.scrollTo({ left: chosen.offsetLeft, behavior: smooth && !reduced.matches ? 'smooth' : 'instant' })
+  fadeEdge(rail)
 }
 function fitDetail() {
   if (!part('.letters')) return
@@ -453,6 +461,7 @@ function fitDetail() {
     exps.style.fontSize = size + 'px'
 }
 const refit = () => {
+  main.querySelectorAll<HTMLElement>('.options > div').forEach(fadeEdge)
   reveal(false)
   fitDetail()
 }
@@ -501,6 +510,10 @@ function wordPage(keys: string[], quiet = false) {
 }
 function spell() {
   main.innerHTML = manual(Object.keys(dict.syllables), selection, contour)
+  for (const group of main.querySelectorAll<HTMLElement>('.options > div')) {
+    group.onscroll = () => fadeEdge(group)
+    fadeEdge(group)
+  }
 }
 // 选了一个，其他能不能选跟着变。按钮原地更新，才看得出变的是哪些。
 function update(field: string) {

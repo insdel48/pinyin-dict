@@ -1112,12 +1112,10 @@ button.term {
 
 /* 词语页 */
 .phrase > main {
-  min-height: calc(100dvh - var(--header) - var(--bar));
+  min-height: calc(100dvh - var(--header));
+  padding-bottom: var(--bar);
   align-content: safe center;
   justify-items: center;
-}
-.phrase > main:has(.wordpage + .wordpage) {
-  padding-bottom: var(--bar);
 }
 .wordpage {
   width: min(100%, 1040px);
@@ -1702,15 +1700,77 @@ dialog h2 {
     font-size: 17px;
   }
 }
+.letters.has-more {
+  mask-image: linear-gradient(to right, var(--ink) calc(100% - 28px), transparent);
+}
+.options > .has-more {
+  mask-image: linear-gradient(var(--ink) calc(100% - 18px), transparent);
+}
 @media (max-width: 600px) and (max-height: 759px) {
+  .wordpage {
+    padding: 12px;
+    gap: 10px;
+  }
+  .wordpage img {
+    width: max(100px, 15dvh);
+  }
+  .wordpage :is([data-open], button:disabled) {
+    font-size: 10dvh;
+    padding: 8px 12px;
+  }
+  .wordpage [data-audio]:not(.exp) {
+    width: 60px;
+    height: 60px;
+  }
+  .wordpage .exp {
+    font-size: 20px;
+  }
   .result > main {
     min-height: 0;
+    gap: 8px;
+  }
+  .detail {
+    gap: 6px;
+  }
+  .board, .near, .letters button, #more {
+    height: 56px;
+  }
+  .word {
+    min-height: 56px;
+    font-size: 22px;
+  }
+  .exps {
+    height: clamp(124px, 20dvh, 142px);
     overflow-y: auto;
-    padding-bottom: 6px;
-    grid-template-rows: minmax(470px, 1fr) auto auto;
+  }
+  .exps .exp {
+    line-height: 1.8;
+  }
+}
+@media (max-width: 600px) and (max-height: 695px) {
+  .hero .grid {
+    --size: min(100cqh - 10px, 34cqw);
+  }
+  .picture, .picture:has(.readings) {
+    display: flex;
+    flex-direction: row;
+    max-width: 65cqw;
+    gap: 6px;
+  }
+  .picture img {
+    width: 56px;
+  }
+  .picture > .py {
+    font-size: 26px;
+  }
+  .readings {
+    flex-wrap: nowrap;
   }
 }
 @media (max-width: 382px) {
+  .half > [data-say] {
+    width: 46%;
+  }
   .options > div,
   .options:nth-child(2) > div {
     grid-template-columns: repeat(5, minmax(0, 1fr));

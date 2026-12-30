@@ -400,6 +400,8 @@ try {
     [1152, 620],
     [800, 1180],
     [390, 780],
+    [360, 640],
+    [390, 720],
   ]
   const look = async ([width, height]) => {
     const page = await context.newPage()
@@ -423,6 +425,8 @@ try {
         ['xing', 'xing1/星'],
         ['lao', 'lao3/老'],
         ['word', 'word/shi1-zi5'],
+        ['teacher', 'word/lao3-shi1'],
+        ['ma', 'ma1/妈'],
         ['more', 'more/shi4/' + dict.syllables.shi4.c.at(-1)],
         ['spell', 'spell'],
         ['chang', 'chang2/长'],
@@ -538,7 +542,7 @@ try {
     await page.close()
   }
   // 每次三个窗口，再多会抢内存。
-  for (const group of [sizes.slice(0, 3), sizes.slice(3)]) await Promise.all(group.map(look))
+  for (let i = 0; i < sizes.length; i += 3) await Promise.all(sizes.slice(i, i + 3).map(look))
   await context.setOffline(false)
   const sample = await browser.newPage({
     serviceWorkers: 'block',
@@ -591,10 +595,12 @@ try {
         return Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) / t.width
       })
     })
+  assert.notEqual(await sample.locator('.letters').evaluate(el => getComputedStyle(el).maskImage), 'none')
   assert((await portion()).some((v) => v > 0.45 && v < 0.55))
   await sample.goto(url + '#/shi4/仕')
   await sample.waitForSelector('[data-char="仕"][aria-pressed=true]')
   assert((await portion()).at(-1) > 0.99)
+  await sample.waitForFunction(() => getComputedStyle(document.querySelector('.letters')).maskImage === 'none')
   await sample.waitForSelector('#mic:enabled')
   if (dir) await sample.screenshot({ path: resolve(dir, 'twenty.png') })
   await sample.route('**/pics/**', (route) => route.abort())
@@ -621,7 +627,7 @@ try {
   assert.deepEqual(errors, [])
 
   assert.deepEqual(failures, [])
-  console.log('六种尺寸、深浅色和 20 字横滑通过')
+  console.log('八种尺寸、深浅色和 20 字横滑通过')
 } finally {
   await browser.close()
   await server.close()
@@ -632,6 +638,17 @@ function checkLayout() {
   if (document.documentElement.scrollWidth > innerWidth) problems.push('page width')
   if (document.documentElement.scrollHeight > innerHeight)
     problems.push('page height ' + document.documentElement.scrollHeight)
+  if (innerWidth <= 600) {
+    const dock = document.querySelector('#dock').getBoundingClientRect()
+    for (const el of document.querySelectorAll('main .wordpage, main .near, main .board, main .story, main .shelf')) {
+      const rect = el.getBoundingClientRect()
+      if (rect.top < 0 || rect.bottom > dock.top + 1) problems.push(['outside', el.className, rect.bottom, dock.top])
+    }
+    const near = document.querySelector('main .near')
+    const exp = document.querySelector('main .exps .exp:not([inert])')
+    if (near && exp && exp.getBoundingClientRect().bottom > near.getBoundingClientRect().top)
+      problems.push('解释压住相似音')
+  }
   function luminance(rgb) {
     const [r, g, b] = rgb.match(/\d+/g).map((n) => {
       const v = Number(n) / 255
