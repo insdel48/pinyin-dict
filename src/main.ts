@@ -3,10 +3,10 @@ import { duration, enter, fly, glide, leave, leaveInside, clearGhosts, pick, red
 import { listen, load } from './asr'
 import { unclear, uncertain, type Result } from './asr/decode'
 import { base, tone, wordIndex, matchWords, wordKey, expKey, glossKey, type Dict, type Glossary } from './data/keys'
-import { paint, similar, contrasts } from './data/sounds'
+import { paint, similar, contrasts, comparison, letterSound } from './data/sounds'
 import { mouth } from './mouth'
 import { copy, tip } from './copy'
-import { Player, comparison, syllablePath } from './playback'
+import { Player, syllablePath } from './playback'
 import { manual, matches, split, type Selection } from './spell'
 let selection: Selection = {}
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!
@@ -73,6 +73,7 @@ function meaning(word: string, p: string) {
   return found && { text: found[0], html: ruby(...found), audio: expAudio(word, p.trim().replaceAll(' ', '-'), found[0]) }
 }
 const player = new Player(() => !!active || document.hidden)
+const heard = (k: string) => player.media.has(syllablePath(k))
 const reading = (on: boolean) => compare.setAttribute('aria-pressed', String(on))
 const silence = () => {
   player.stop()
@@ -459,16 +460,25 @@ function update(field: string) {
 function choose(field: keyof Selection, value: string) {
   const v = field === 'number' ? Number(value) : value
   selection = { ...selection, [field]: selection[field] === v ? undefined : v }
-  const { final, number } = selection
+  const { head, final, number } = selection
   update(field)
+  const sounds = {
+    head: head && letterSound('head', head, heard),
+    final: final && letterSound('final', final, heard),
+    number: number && letterSound('final', final || 'a', heard, number),
+  }
   if (final && number) {
     const legal = Object.keys(dict.syllables).filter((x) => matches(split(x), selection))
     if (legal.length === 1) {
       const k = legal[0]
       select(k, undefined, base(k))
-      pronounce(k)
+      // 声母、韵母、整个音连着读，听得出是怎么拼起来的。没有声母的，只读整个音。
+      const parts = sounds.head && sounds.final ? [sounds.head, sounds.final] : []
+      void player.play(...[...parts, k].map(syllablePath))
+      return
     }
   }
+  if (sounds[field]) void player.play(syllablePath(sounds[field]))
 }
 let shown = ''
 // 词语的意思随后到，到了只补进眼前的内容：滚到哪、选中哪个、是不是在听都不动。没取到，下次换页或联网再取。
@@ -752,7 +762,7 @@ document.addEventListener('click', (e) => {
   else if (b === compare) {
     if (halt) return
     reading(true)
-    void player.play(...comparison(rows, key).map(syllablePath)).then((done) => {
+    void player.play(...comparison(rows, key, heard).map(syllablePath)).then((done) => {
       if (done) reading(false)
     })
   }
@@ -776,12 +786,16 @@ document.addEventListener('click', (e) => {
   } else if (d.key && shown === 'more') {
     if (d.key !== key) browse(d.key)
     pronounce(d.key)
-  } else if (d.char && shown === 'more') browse(key, d.char)
+  } else if (d.char && shown === 'more') {
+    browse(key, d.char)
+    pronounce(key, true)
+  }
   else if (d.key) {
     if (d.key !== key) select(d.key, undefined, anchor, history.state?.phrase)
     pronounce(d.key)
   } else if (d.char) {
     select(key, d.char, anchor, history.state?.phrase)
+    pronounce(key, true)
   } else if (d.switch) {
     const tones = [key.at(-1), '1', '2', '3', '4'].map((n) => d.switch! + n)
     const k = tones.find((x) => syl(x)?.c.length) ?? tones.find((x) => syl(x))
@@ -801,7 +815,7 @@ document.addEventListener('click', (e) => {
     )
     const landing = part('.grid span')
     if (start && landing) fly(landing, start)
-    pronounce(d.open)
+    pronounce(d.open, !!d.letter)
     part('.chosen')?.focus({ preventScroll: true })
   } else if (d.head !== undefined) choose('head', d.head)
   else if (d.final) choose('final', d.final)
