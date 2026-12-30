@@ -33,7 +33,7 @@ GitHub Actions 在推送和合并请求时执行上述检查，只有 main 推�
 
 ## 加字和配图
 
-1. 在 `tools/content/selection.txt` 对应音节下按常用程度加入汉字，排第一的字会默认选中。多音字分别处理。新增音节还需更新 `tones.txt` 并补齐 `public/audio/syl/` 的录音。
+1. 在 `tools/content/selection.txt` 对应音节下按常用程度加入汉字，排第一的字会默认选中。多音字分别处理。表外字和要防止漏收的读音也要登记在 `check.py` 的 `REQUIRED_READINGS` 里。新增音节还需更新 `tones.txt` 并补齐 `public/audio/syl/` 的录音。
 2. 在 `tools/content/src/` 的 JSON 文件里添加词条，例如 `"狮|shi1": [["狮子", "海狮"], "草原上的大猫，雄狮脖子上围着一圈蓬蓬的毛。"]`。词语可直接写成 `["狮子", "shī zi"]` 指定读音，给已有的字补词写在 `more-words.json`。每个词的意思写在 `meanings/` 里，键是「词|拼音」，漏写时检查会列出来。核对自动生成的逐字注音，词语例外见 `pronunciation.json`，解释里的多音字规则见 `readings.py`。配图在 `pictures.json` 记录来源，并把对应 WebP 放进 `public/pics/`。
 3. 运行 `python tools/content/build.py` 生成 `public/data/dict.json` 和 `words.json`，再运行字库检查、补配音和构建。格式见[数据约定](docs/数据约定.md)。
 
@@ -65,7 +65,7 @@ uv pip install --target tools/voice/.deps pypinyin==0.55.0
 ## 来源与许可
 
 - [模型发布说明](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20/resolve/541d04e28be57efc6fdf46a341da09e043a37b52/README.md)和参考实现 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 均为 Apache-2.0。[ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 为 MIT，protobufjs 为 BSD-3-Clause。录音和梅尔特征参考「口语课堂」。
-- 选字基于《通用规范汉字表》一级字表，参考 jieba 词频，pypinyin 辅助注音，两项工具均为 MIT。词语、解释、图标和口腔图由本项目编写或绘制。正式配图来自 Microsoft Fluent Emoji 3D（MIT）。字库与插图详见[来源和许可](docs/来源.md)。
+- 选字以《通用规范汉字表》一级字表为基础，补充孩子在姓名、故事、课本和日常生活中常见的字和读音。参考 jieba 词频，pypinyin 辅助注音，两项工具均为 MIT。补充字音的释义由 Gemini 撰写，经核对后收录。图标和口腔图由本项目绘制。正式配图来自 Microsoft Fluent Emoji 3D（MIT）。字库与插图详见[来源和许可](docs/来源.md)。
 - 音节录音来自 Chen Wang 的 [Audio-cmn](https://github.com/hugolpz/audio-cmn)（CC BY-SA 3.0），剪静音、调响度并转码。样本 MP3 和测试用 chen-shi1.wav、xing1.wav 沿用同一许可。shi1.wav 来自 [davinfifield](https://github.com/davinfifield/mp3-chinese-pinyin-sound)（Unlicense）。测试 WAV 均转为 16 kHz 单声道并补静音。
 - [霞鹜文楷](https://github.com/lxgw/LxgwWenKai) 和 [Andika](https://software.sil.org/andika/) 均为 SIL OFL 1.1，许可原文见 `public/fonts/`。Andika 子集内部改名为 PinyinReader。
 - 词语和解释为本地合成语音，工具使用 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 和 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR)（Apache-2.0）。
