@@ -65,7 +65,7 @@ uv pip install --target tools/voice/.deps pypinyin==0.55.0
 ## 来源与许可
 
 - [模型发布说明](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20/resolve/541d04e28be57efc6fdf46a341da09e043a37b52/README.md)和参考实现 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 均为 Apache-2.0。[ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 为 MIT，protobufjs 为 BSD-3-Clause。录音和梅尔特征参考「口语课堂」。
-- 选字以《通用规范汉字表》一级字表为基础，补充孩子在故事、课本和日常生活中常见的字和读音。参考 jieba 词频，pypinyin 辅助注音，两项工具均为 MIT。补充字音的释义由 Gemini 撰写，经核对后收录。图标和口腔图由本项目绘制。正式配图来自 Microsoft Fluent Emoji 3D（MIT）。字库与插图详见[来源和许可](docs/来源.md)。
+- 选字以《通用规范汉字表》一级字表为基础，补充孩子在姓名、故事、课本和日常生活中常见的字和读音。参考 jieba 词频，pypinyin 辅助注音，两项工具均为 MIT。补充字音的释义由 Gemini 撰写，经核对后收录。图标和口腔图由本项目绘制。正式配图来自 Microsoft Fluent Emoji 3D（MIT）。字库与插图详见[来源和许可](docs/来源.md)。
 - 音节录音来自 Chen Wang 的 [Audio-cmn](https://github.com/hugolpz/audio-cmn)（CC BY-SA 3.0），剪静音、调响度并转码。样本 MP3 和测试用 chen-shi1.wav、xing1.wav 沿用同一许可。shi1.wav 来自 [davinfifield](https://github.com/davinfifield/mp3-chinese-pinyin-sound)（Unlicense）。测试 WAV 均转为 16 kHz 单声道并补静音。
 - [霞鹜文楷](https://github.com/lxgw/LxgwWenKai) 和 [Andika](https://software.sil.org/andika/) 均为 SIL OFL 1.1，许可原文见 `public/fonts/`。Andika 子集内部改名为 PinyinReader。
 - 词语和解释为本地合成语音，工具使用 [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 和 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR)（Apache-2.0）。
