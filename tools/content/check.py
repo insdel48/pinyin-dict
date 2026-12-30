@@ -35,6 +35,19 @@ REQUIRED_READINGS = set("""
 燕|yan1 鼹|yan3 咿|yi1 颐|yi2 羿|yi4 蜴|yi4 尹|yin3 饮|yin4 蛹|yong3 俑|yong3 鱿|you2 柚|you4 禺|yu2
 竽|yu2 鹬|yu4 攒|zan3 吒|zha1 楂|zha1 查|zha1 蚱|zha4 择|zhai2 蘸|zhan4 湛|zhan4 蟑|zhang1 圳|zhen4
 侏|zhu1 镯|zhuo2 渍|zi4 粽|zong4 邹|zou1
+嫒|ai4 鹌|an1 蓓|bei4 岑|cen2 姹|cha4 琛|chen1 宸|chen2 丞|cheng2 褚|chu3 鹑|chun2 差|ci1 哒|da1
+萏|dan4 狄|di2 貂|diao1 窦|dou4 霏|fei1 狒|fei4 晗|han2 瀚|han4 菡|han4 昊|hao4 灏|hao4 珩|heng2
+泓|hong2 桓|huan2 晖|hui1 烩|hui4 珈|jia1 婕|jie2 瑾|jin3 槿|jin3 靳|jin4 璟|jing3 婧|jing4 珺|jun4
+浚|jun4 恺|kai3 珂|ke1 匡|kuang1 岚|lan2 俪|li4 涟|lian2 霖|lin2 蔺|lin4 璐|lu4 栾|luan2 珞|luo4
+淼|miao3 旻|min2 闵|min3 茗|ming2 哞|mou1 楠|nan2 蟠|pan2 裴|pei2 璞|pu2 琪|qi2 祺|qi2 琦|qi2 祁|qi2
+芊|qian1 茜|qian4 倩|qian4 覃|qin2 裘|qiu2 瞿|qu2 苒|ran3 荏|ren3 茹|ru2 阮|ruan3 睿|rui4 芮|rui4
+莎|sha1 晟|sheng4 姝|shu1 崧|song1 莎|suo1 覃|tan2 滕|teng2 婷|ting2 潼|tong2 佟|tong2 琬|wan3
+炜|wei3 玮|wei3 雯|wen2 汶|wen4 曦|xi1 汐|xi1 茜|xi1 熹|xi1 玺|xi3 娴|xian2 冼|xian3 骁|xiao1
+肖|xiao1 筱|xiao3 昕|xin1 歆|xin1 鑫|xin1 栩|xu3 萱|xuan1 暄|xuan1 瑄|xuan1 璇|xuan2 娅|ya4 嫣|yan1
+妍|yan2 闫|yan2 琰|yan3 彦|yan4 晏|yan4 焱|yan4 旸|yang2 瑶|yao2 垚|yao2 烨|ye4 漪|yi1 祎|yi1 翊|yi4
+奕|yi4 懿|yi4 弈|yi4 熠|yi4 滢|ying2 宥|you4 瑜|yu2 妤|yu2 俞|yu2 虞|yu2 钰|yu4 煜|yu4 昱|yu4 彧|yu4
+媛|yuan4 瑗|yuan4 玥|yue4 筠|yun2 昀|yun2 臧|zang1 詹|zhan1 喆|zhe2 甄|zhen1 臻|zhen1 峥|zheng1
+芷|zhi3 梓|zi3
 """.split())
 
 def check(data,words,partial=False):
