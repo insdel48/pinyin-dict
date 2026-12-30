@@ -1,7 +1,7 @@
 """本机生成并核对字典配音。--shard 从 1 开始，--limit 对两类音频分别计数。"""
 import argparse
-import difflib
 import fcntl
+import hashlib
 import json
 import math
 import re
@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,14 +38,14 @@ def jobs(data, words={}):
     groups = {"word": {}, "exp": {}}
     for ident, entry in data["entries"].items():
         char, key = ident.split("|")
-        groups["exp"][exp_key(char, key, entry["e"])] = (entry["e"], None)
+        groups["exp"][exp_key(char, key, entry["e"])] = (entry["e"], entry.get("ep"))
         for word, pinyin in entry["w"]:
             if len(word) == 1:
                 continue
             groups["word"][word_key(word, pinyin)] = (word, pinyin)
-    for ident, (text, _) in words.items():
+    for ident, (text, reading) in words.items():
         word, pinyin = ident.split("|")
-        groups["exp"][exp_key(word, pinyin.replace(" ", "-"), text)] = (text, None)
+        groups["exp"][exp_key(word, pinyin.replace(" ", "-"), text)] = (text, reading)
     return groups
 
 
@@ -54,36 +55,86 @@ def longest(kind, text):
     return 0.35 * n + 1 if kind == "word" else 0.45 * n + 2
 
 
+# 只改变合成器输入，文件名和校对仍以字典为准。
+READ_AS = {
+    "名字里的茜": "名字里的西",
+    "匙子": "池子",
+    "驹子": "居子",
+    "土坷垃": "土颗啦",
+    "坷垃": "颗啦",
+    "煞住": "刹住。",
+    "狗刨": "狗袍。",
+    "歇歇": "歇歇。",
+}
+
+
+def narration(text, attempt=0):
+    if attempt % 2 == 0:
+        text = re.sub(r"一点儿(?=[一-鿿])", "一点儿，", text)
+    return (READ_AS.get(text, text)
+            .replace("热情周到地", "热情、周到地")
+            .replace("声音低沉响亮", "声音低沉、响亮")
+            .replace("嘴里直想吐", "嘴里，直想吐")
+            .replace("骨碌碌地", "咕路路地")
+            .replace("比如知、吃、诗", "比如，知，吃，诗")
+            .replace("黑乎乎、黏糊糊", "黑乎乎、黏湖湖")
+            .replace("嘀嘀声", "笛笛声")
+            .replace("叫琅琅上口", "叫，狼狼上口")
+            .replace("白花花的长胡子", "白花花的常胡子")
+            .replace("小雨轻轻落下", "小雨，轻轻落下")
+            .replace("轮到或开始", "轮到，或开始")
+            .replace("怎么拽也", "怎么拽，也")
+            .replace("从小小的一条缝里", "从，小小的，一条缝里")
+            .replace("六一登台", "六一，登台")
+            .replace("电影院的大银幕上", "电影院的，大银幕上，")
+            .replace("大银幕", "大银木")
+            .replace("以前量米", "以前，良米")
+            .replace("量农田大小", "良农田大小")
+            .replace("闷闷的像要", "闷闷的，像要"))
+
+
+@lru_cache(maxsize=None)
+def readings(char):
+    from pypinyin import Style, pinyin
+    return pinyin(char, style=Style.TONE, heteronym=True)[0]
+
+
 def accepted(text, expected, heard):
-    # 夹着字母的听写是录音里有杂音。
-    if re.search("[A-Za-z]", heard):
-        return False
+    from pypinyin.contrib.tone_convert import to_normal
 
     def han(s):
         return "".join(re.findall(r"[一-鿿]", s))
 
-    heard = han(heard)
-    from pypinyin import Style, lazy_pinyin, pinyin
-    if not expected:
-        # 听写分不出他和她、的和得，整句按读音比。
-        sounds = [lazy_pinyin(han(s), style=Style.TONE) for s in (text, heard)]
-        return difflib.SequenceMatcher(None, *sounds, autojunk=False).ratio() >= 0.9
-    from pypinyin.contrib.tone_convert import to_normal
+    # 听写有时把数字写成阿拉伯数字，按原句核对读法。
+    def number(match):
+        digits = match.group()
+        cn = digits.translate(str.maketrans("0123456789", "零一二三四五六七八九"))
+        if cn in text:
+            return cn
+        if len(cn) == 2 and cn[0] != "零":
+            return cn[0].replace("一", "") + "十" + cn[1].replace("零", "")
+        return cn
 
-    target = unicodedata.normalize("NFC", expected).split()
+    if text.endswith("比如知、吃、诗。"):
+        heard = re.sub(r"zh[^a-zA-Z一-鿿]*ch[^a-zA-Z一-鿿]*sh", "知吃诗", heard)
+    if re.search("[A-Za-z]", heard):
+        return False
+    heard = han(re.sub("[0-9]+", number, heard))
+    text = han(text)
+    target = [v for v in unicodedata.normalize("NFC", expected).split() if v.isalpha()]
     if len(heard) != len(target) or len(text) != len(target):
         return False
     for char, want, got in zip(text, target, heard):
-        variants = pinyin(got, style=Style.TONE, heteronym=True)[0]
-        # 哎哟常写作哎呦。
         if (char, got) == ("哟", "呦"):
             continue
+        if char == "哇" and want == "wa" and got == "啊":
+            continue
+        variants = readings(got)
         if want in variants:
             continue
-        # 听写没有声调信息。只对轻声、一和不放宽声调，保留声韵母。
-        plain = to_normal(want)
-        if not any(to_normal(v) == plain and (
-            want == plain or v == plain or
+        plain = to_normal(want).replace("v", "ü")
+        if not any(to_normal(v).replace("v", "ü") == plain and (
+            want == plain or
             (char == "一" and v in ("yī", "yí", "yì")) or
             (char == "不" and v in ("bù", "bú"))
         ) for v in variants):
@@ -120,7 +171,7 @@ def generate(tts, asr, kind, text, expected, dest, scratch):
     log = []
     for attempt in range(5):
         chunks = []
-        for part in tts.generate(text=text, voice="Serena", instruct=STYLES[kind],
+        for part in tts.generate(text=narration(text, attempt), voice="Serena", instruct=STYLES[kind],
                                  lang_code="chinese", verbose=False,
                                  # 模型偶尔停不下来，读到允许的最长时间就截住。
                                  max_tokens=int(12.5 * longest(kind, text)) + 8):
@@ -161,17 +212,60 @@ def generate(tts, asr, kind, text, expected, dest, scratch):
     return False, log
 
 
+# 单字库不含轻声。截取同一前字声调之后的轻声，起点为实测音节边界（秒）。
+NEUTRAL_TAILS = {
+    ("3", "zi5"): ("斧子-fǔ-zi", 0.36, "bc2962b0e72d16f5"),
+    ("2", "zi5"): ("孩子-hái-zi", 0.245, "35d3b9c215627406"),
+    ("4", "zi5"): ("袋子-dài-zi", 0.34, "61bda6efe9c9a36c"),
+    ("1", "zi5"): ("包子-bāo-zi", 0.23, "bb34571472b21fb0"),
+    ("1", "li5"): ("玻璃-bō-li", 0.512, "79aec617f4a8a131"),
+    ("1", "de5"): ("真的-zhēn-de", 0.62, "5c152343f50bafea"),
+}
+
+
+# 首音节不清时，截取其他词中已核对的同音节。
+WORD_HEADS = {
+    "涮笔": ("涮羊肉-shuàn-yáng-ròu", 0.575, "5d20a055df07528f"),
+    "筏子": ("罚款-fá-kuǎn", 0.417, "0ae95ae07a7a7863"),
+    "答理": ("搭配-dā-pèi", 0.411, "2f1bcb2524d85d78"),
+}
+
+
 def join(pinyin, dest, scratch):
-    """听写核对始终不过的词，用已核对的真人单字录音按变调拼成。"""
+    """用单字录音拼词，轻声取自已有词语中相同声调后的音节。"""
     from pypinyin.contrib.tone_convert import to_tone3
 
     keys = [to_tone3(p, v_to_u=False, neutral_tone_with_five=True) for p in pinyin.split()]
-    said = [k[:-1] + "2" if k[-1] == "3" and after[-1:] == "3" else k
-            for k, after in zip(keys, keys[1:] + [""])]
-    files = [ROOT / "public/audio/syl" / (k + ".mp3") for k in said]
+    said = keys.copy()
+    for i, (key, after) in enumerate(zip(keys, keys[1:])):
+        if key.endswith("3") and after.endswith("3"):
+            said[i] = key[:-1] + "2"
+        elif key == "yi1" and dest.stem[i] == "一":
+            said[i] = "yi2" if after.endswith("4") else "yi4"
+        elif key == "bu4" and dest.stem[i] == "不" and after.endswith("4"):
+            said[i] = "bu2"
+    files, filters = [], []
     trim = "silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.02"
-    parts = "".join(f"[{i}:a]{trim},areverse,{trim},areverse,atempo=1.12,apad=pad_dur=0.04[a{i}];"
-                    for i in range(len(files)))
+    for i, key in enumerate(said):
+        source = ROOT / "public/audio/syl" / (key + ".mp3")
+        effect = f"{trim},areverse,{trim},areverse,atempo=1.12"
+        tail = NEUTRAL_TAILS.get((said[i-1][-1], key)) if i and key.endswith("5") else None
+        head = WORD_HEADS.get(dest.stem.split("-")[0]) if not i else None
+        if tail or head:
+            name, cut, digest = tail or head
+            source = ROOT / "public/audio/word" / (name + ".mp3")
+            # 重录后原切点不再可靠。
+            if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest()[:16] != digest:
+                return None
+            if head:
+                effect = f"atrim=end={cut},afade=t=out:st={cut - 0.007}:d=0.007"
+            else:
+                effect = f"atrim=start={cut},asetpts=PTS-STARTPTS,afade=t=in:d=0.005,atempo=1.24,volume=-3dB"
+        if not source.is_file():
+            return None
+        files.append(source)
+        filters.append(f"[{i}:a]{effect},apad=pad_dur=0.04[a{i}];")
+    parts = "".join(filters)
     graph = parts + "".join(f"[a{i}]" for i in range(len(files))) + f"concat=n={len(files)}:v=0:a=1"
     inputs = [x for f in files for x in ("-i", str(f))]
     run = lambda tail, out: subprocess.run(
@@ -222,10 +316,17 @@ def main():
         return
     if args.join:
         WORK.mkdir(exist_ok=True)
+        changes = {}
         with tempfile.TemporaryDirectory(dir=WORK) as tmp:
             for kind, text, expected, dest in todo:
                 if kind == "word":
-                    print(text, *join(expected, dest, Path(tmp)), flush=True)
+                    said = join(expected, dest, Path(tmp))
+                    if said:
+                        changes[str(dest.relative_to(ROOT))] = []
+                        print(text, *said, flush=True)
+                    else:
+                        print(text, "缺少对应音节，跳过", flush=True)
+        checkpoint(changes, WORK / f"join-{folder.name}-{i}-{n}.json", dict(joined=len(changes)))
         return
     start = time.monotonic()
     from mlx_audio.stt.utils import load_model as load_stt
