@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#eef5f3" />
+    <meta name="theme-color" content="#d5e3d3" />
     <link rel="icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>{{title}}</title>
@@ -46,25 +46,14 @@
       if (!location.hash.slice(2)) document.body.className = 'home'
     </script>
     <header>
-      <button id="home">
-        <svg
-          viewBox="0 0 40 40"
-          width="38"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.8"
-          stroke-linejoin="round"
-        >
-          <path d="M20 11Q13 5 3 8V32Q13 29 20 35Q27 29 37 32V8Q27 5 20 11V35" />
-          <path d="M8 15l7 2m10 0 7-2" /></svg
-        >{{title}}</button
-      ><button id="back" hidden></button><span id="status" role="status"></span
-      ><button id="spell" disabled>{{spell}}</button>
+      <span class="brand">{{title}}</span><button id="back" hidden></button><span id="status" role="status"></span>
+      <div id="others"></div>
+      <button id="home" hidden>{{home}}</button>
     </header>
     <main></main>
     <section id="dock">
-      <button id="compare" aria-pressed="false" hidden></button
-      ><button id="mic" disabled style="--progress: 0%">
+      <button id="mine" hidden></button>
+      <button id="mic" disabled style="--progress: 0%">
         <svg
           viewBox="0 0 64 64"
           width="56%"
@@ -77,9 +66,7 @@
           <path d="M13 29a19 19 0 0 0 38 0M32 48v10m-10 0h20" />
         </svg>
       </button>
-      <div id="others"></div>
       <div id="hint" role="status"><span class="prompt">{{prompt}}</span></div>
-      <div id="examples">{{examples}}</div>
       <script>
         setTimeout(() => {
           const el = document.querySelector('#hint')

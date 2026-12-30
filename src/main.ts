@@ -1,6 +1,7 @@
 import { connect, firstFetch } from './offline'
 import { duration, enter, fly, glide, leave, leaveInside, clearGhosts, pick, reduced, seen, shake } from './motion'
 import { listen, load } from './asr'
+import { own } from './asr/own'
 import { unclear, uncertain, type Result } from './asr/decode'
 import { base, tone, wordIndex, matchWords, wordKey, expKey, glossKey, type Dict, type Glossary } from './data/keys'
 import { paint, similar, contrasts, comparison, letterSound } from './data/sounds'
@@ -15,14 +16,15 @@ const main = $('main'),
   hint = $('#hint'),
   status = $('#status'),
   dialog = $<HTMLDialogElement>('dialog')
-const compare = $<HTMLButtonElement>('#compare'),
+const compare = document.createElement('button'),
+  mine = $<HTMLButtonElement>('#mine'),
   others = $('#others')
-$('#home').ariaLabel = copy.home
+compare.id = 'compare'
 mic.ariaLabel = copy.mic
 const root = import.meta.env.BASE_URL
 const speaker =
   '<svg width="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="wave" d="M16 8q4 4 0 8"/><path class="wave" d="M19 5q7 7 0 14"/></svg>'
-compare.innerHTML = speaker + copy.compare
+mine.innerHTML = speaker + copy.mine
 let dict: Dict,
   glossary: Glossary = {},
   bases: Set<string>,
@@ -79,50 +81,79 @@ const silence = () => {
   player.stop()
   reading(false)
 }
-function pronounce(k: string, withWord = false) {
+function pronounce(k: string, withWord = false, char = letter()) {
   const paths = [syllablePath(k)]
   const word = dict.entries[char + '|' + k]?.w[0]
   if (withWord && word) paths.push('audio/word/' + wordKey(...word) + '.mp3')
   void player.play(...paths)
 }
+const letter = () => char
 const paths = ['M8 9H72', 'M8 33L72 8', 'M8 22Q28 40 38 33L72 6', 'M8 7L72 34']
 const contour = (i: number) =>
   `<svg class="tone" viewBox="0 0 80 40" role="img" aria-label="${copy.tone(i + 1)}"><path id="line${i + 1}" d="${paths[i]}"/><circle r="6"/></svg>`
-function row(s: string) {
-  const kinds = contrasts(s)
-  return `<div class="row" data-row="${s}">
- <div class="guides">${kinds.map((k) => `<button class="guide" data-guide="${k}">${mouth(k)}<span class="sound ${k}">${tip(k)[0]}</span></button>`).join('')}</div>
- ${paths
-   .map((_, i) => {
-     const k = s + (i + 1),
-       c = syl(k)?.c ?? []
-     return `<button class="cell ${!c.length ? 'empty' : ''} ${k === key ? 'chosen' : ''}" data-key="${k}" ${syl(k) ? '' : 'disabled'}><span class="py" data-size="${s.length}">${paint(k)}</span><span>${c
-       .slice(0, rows.length === 1 ? 6 : rows.length <= 2 ? 4 : 2)
-       .map((x) => '<i>' + x + '</i>')
-       .join('')}</span></button>`
-   })
-   .join('')}</div>`
-}
+/** 四声：当前这个音的四个声调，点哪个听哪个。 */
 function board() {
-  return `<section class="board card" data-count="${rows.length}" style="--rows:${rows.length}"><div class="tones"><span></span>${paths.map((_, i) => contour(i)).join('')}</div>
- ${rows.map(row).join('')}
- <div class="alternatives">${rows
-   .slice(1)
-   .map((s) => `<button class="py" data-switch="${s}">${paint(s)}</button>`)
-   .join('')}</div></section>`
+  const s = base(key)
+  return `<section class="board" data-base="${s}">${paths
+    .map((_, i) => {
+      const k = s + (i + 1)
+      return `<button class="cell ${syl(k)?.c.length ? '' : 'empty'} ${k === key ? 'chosen' : ''}" data-key="${k}" ${syl(k) ? '' : 'disabled'}>${contour(i)}<span class="py">${paint(k)}</span></button>`
+    })
+    .join('')}</section>`
+}
+/** 孩子最容易认出来的那个字：有图的优先。 */
+const familiar = (k: string) => {
+  const all = syl(k)?.c ?? []
+  return all.slice(0, 4).find((c) => dict.entries[c + '|' + k]?.pic) ?? all[0] ?? ''
+}
+/** 旁边几张小卡：容易和它听混的音。 */
+const near = () =>
+  rows
+    .slice(1)
+    .map((s) => {
+      const tones = [key.at(-1), '1', '2', '3', '4'].map((n) => s + n)
+      const k = tones.find((x) => syl(x)?.c.length) ?? tones.find((x) => syl(x))!
+      return `<button class="other" data-open="${k}" data-letter="${familiar(k)}"><span class="py">${paint(k)}</span><span>${familiar(k)}</span></button>`
+    })
+    .join('')
+const label = (text: string) => (compare.innerHTML = speaker + text)
+const unlike = (a: string, b: string) => contrasts(a).findIndex((k, i) => k !== contrasts(b)[i])
+/** 只差一处的才拿来比，一次说清一个区别。 */
+const partners = () =>
+  rows.slice(1).filter((s) => contrasts(s).filter((k, i) => k !== contrasts(rows[0])[i]).length === 1)
+// 「比一比」：整屏分成两半，读到哪边亮哪边。
+function versusPage(k: string, other: string, c: string) {
+  key = k
+  rows = similar(k, bases)
+  char = syl(k)!.c.includes(c) ? c : (syl(k)!.c[0] ?? '')
+  const pair = [base(k), other]
+  const half = (x: string) => {
+    const s = base(x),
+      kind = contrasts(s)[unlike(s, pair[1 - pair.indexOf(s)])],
+      c = x === key ? char : familiar(x),
+      word = dict.entries[c + '|' + x]?.w[0]
+    return `<section class="half" data-tint="${kind}" data-row="${s}"><button data-say="${x}" data-key="${x}" data-letter="${c}"><span class="py">${paint(x)}</span><span class="big">${c}</span>${word ? `<span class="name" data-audio="${wordAudio(...word)}">${ruby(...word)}</span>` : ''}</button>${kind ? `<button class="guide" data-guide="${kind}">${mouth(kind)}<span>${tip(kind)[0]}</span></button>` : ''}</section>`
+  }
+  const choices = partners()
+  main.innerHTML =
+    comparison(pair, key, heard).slice(0, 2).map(half).join('') +
+    `<div class="again">${choices.length > 1 ? choices.map((s) => `<button class="py" data-pair="${s}" aria-pressed="${s === other}">${paint(s + key.at(-1))}</button>`).join('') : ''}</div>`
+  label(copy.listenAgain)
+  part('.again')!.append(compare)
 }
 function detail() {
   const entry = dict.entries[char + '|' + key]
   if (!entry && char)
-    return `<div class="hero solo"><button class="grid" data-read><span>${char}</span></button><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button></div>`
+    return `<div class="hero solo"><button class="grid" data-read><span>${char}</span></button><button class="py" data-key="${key}"><span>${paint(key)}</span>${player.media.has(syllablePath(key)) ? speaker : ''}</button></div>`
   if (!entry)
     return `<button class="py solo" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>`
   const { pic, w, e, ep } = entry
   const shownWords = brief(w),
     all = syl(key)!.c,
     more = all.length > 1 ? copy.moreChars : w.length > shownWords.length ? copy.moreWords : ''
-  return `<div class="rail"><div class="letters">${letters(all)}</div>${more ? `<button id="more">${more}</button>` : ''}</div>
- <div class="hero"><button class="grid" data-read><span>${char}</span></button><div class="picture"><button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>${pic ? `<button data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}</div></div>
+  const readings = Object.keys(dict.syllables).filter((k) => k !== key && dict.syllables[k].c.includes(char))
+  return `<div class="hero"><button class="grid" data-read><span>${char}</span></button><div class="picture">${pic ? `<button data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}<button class="py" data-key="${key}">${paint(key)}${player.media.has(syllablePath(key)) ? speaker : ''}</button>${readings.length ? `<div class="readings">${readings.map((k) => `<button class="py" data-open="${k}" data-letter="${char}">${paint(k)}</button>`).join('')}</div>` : ''}</div></div>
+ <div class="rail"><div class="letters">${letters(all)}</div>${more ? `<button id="more">${more}</button>` : ''}</div>
  <div class="words">${shownWords.map(([word, p]) => term(word, p)).join('')}</div>
  <div class="exps">${speech(expAudio(char, key, e), ruby(e, ep), 'exp')}${shownWords
    .map(([word, p]) => {
@@ -255,7 +286,6 @@ const toward = (from: Element | null, to: Element | null) => {
 function resultPage(k: string, c: string, still: boolean) {
   const old = key,
     oldChar = char,
-    prev = rows,
     was = part('.board')
   key = k
   const phrase = history.state?.phrase as Phrase | undefined
@@ -264,16 +294,15 @@ function resultPage(k: string, c: string, still: boolean) {
       ? c
       : (syl(k)!.c[0] ?? '')
   anchor = history.state?.origin || base(k)
-  const choices = similar(anchor, bases)
-  if (!choices.includes(base(k))) anchor = base(k)
-  rows = similar(anchor, bases)
-  if (matchMedia('(max-width:600px)').matches && rows[0] !== base(k)) rows = similar(k, bases)
-  const fresh = !was || prev.join() !== rows.join()
+  rows = similar(k, bases)
+  const fresh = was?.dataset.base !== base(k)
   if (fresh) {
     if (was && !still) leave(main, 'result')
-    main.innerHTML = board() + '<section class="detail card"></section>'
+    main.innerHTML = '<section class="detail"></section><div class="near">' + near() + '</div>' + board()
+    label(rows.length > 1 ? copy.compare : copy.tones)
+    part('.near')!.append(compare)
     fillDetail()
-    if (!still) enter([part('.board'), part('.detail')], 'translateY(16px)', duration.move, duration.exit / 3)
+    if (!still) enter([part('.detail'), part('.near'), part('.board')], 'translateY(16px)', duration.move, duration.exit / 3)
     return
   }
   const panel = part('.detail')!
@@ -371,19 +400,16 @@ function reveal(smooth: boolean) {
 }
 function fitDetail() {
   if (!part('.letters')) return
-  const exp = part('.exps')!
-  const terms = part('.words')!
-  const phone = matchMedia('(max-width:600px)').matches
-  const landscape = matchMedia('(min-width:901px) and (orientation:landscape)').matches
-  const hero = part('.hero')!
-  const min = landscape ? 114 : phone ? 128 : hero.querySelector('img') ? 216 : 192
-  exp.style.removeProperty('font-size')
+  const exps = part('.exps')!,
+    terms = part('.words')!
+  const large = innerWidth > 600
+  exps.style.removeProperty('font-size')
   const buttons = Array.from(terms.querySelectorAll<HTMLElement>('.word'))
   buttons.forEach((b) => b.style.removeProperty('font-size'))
-  for (let size = 24; size >= 16 && terms.scrollWidth > terms.clientWidth; size--)
+  for (let size = large ? 32 : 24; size >= 16 && terms.scrollWidth > terms.clientWidth; size--)
     buttons.forEach((b) => (b.style.fontSize = size + 'px'))
-  for (let size = landscape ? 27 : phone ? 21 : 31; size >= 16 && hero.clientHeight < min; size--)
-    exp.style.fontSize = size + 'px'
+  for (let size = large ? 31 : 22; size >= 18 && exps.scrollHeight > exps.clientHeight + 1; size--)
+    exps.style.fontSize = size + 'px'
 }
 const refit = () => {
   reveal(false)
@@ -397,6 +423,7 @@ document.fonts.addEventListener('loadingdone', refit)
 const spoken = (path: string) => path.split('-').filter((k) => /^[a-z]+[1-5]$/.test(k))
 function wordPage(keys: string[], quiet = false) {
   const matches = matchWords(words, keys)
+  const none = matches.length ? '' : `<p class="none">${copy.noWord}</p>`
   main.innerHTML = (matches.length ? matches : [''])
     .map((w) => {
       const spelling =
@@ -426,10 +453,12 @@ function wordPage(keys: string[], quiet = false) {
       return `<section class="wordpage card" data-word="${w}">${pic ? '<img alt="" src="' + root + 'pics/' + pic + '.webp">' : ''}<div>${buttons}</div>${player.media.has(path.normalize()) ? '<button data-audio="' + path + '" aria-label="' + w + '">' + speaker + '</button>' : ''}${m ? speech(m.audio, m.html, 'exp') : ''}</section>`
     })
     .join('')
+  part('.wordpage')!.insertAdjacentHTML('beforeend', none)
   pictures()
   if (quiet) return
   const audio = part('.wordpage [data-audio]')?.dataset.audio
   if (audio) void player.play(audio)
+  else if (none) void player.play(...keys.map(syllablePath))
 }
 function spell() {
   main.innerHTML = manual(Object.keys(dict.syllables), selection, contour)
@@ -516,7 +545,7 @@ function render(still = false) {
   }
   if (!dict) return
   if (!still) void loadGlossary()
-  const [page, c, d] = location.hash
+  const [page, c, d, e] = location.hash
     .slice(2)
     .split('/')
     .map((x) => {
@@ -527,7 +556,15 @@ function render(still = false) {
       }
     })
   const mode =
-    page === 'spell' ? 'manual' : page === 'word' && c ? 'phrase' : page === 'more' && syl(c) ? 'more' : syl(page) ? 'result' : 'home'
+    page === 'word' && c
+      ? 'phrase'
+      : page === 'more' && syl(c)
+        ? 'more'
+        : page === 'vs' && syl(c) && bases.has(d)
+          ? 'versus'
+          : syl(page)
+            ? 'result'
+            : 'home'
   const quiet = still
   still ||= !shown
   const turn = shown !== mode
@@ -535,19 +572,17 @@ function render(still = false) {
   clearGhosts()
   if (turn && !still) {
     leave(main, shown)
-    if (shown === 'home') {
-      leave($('#examples'), 'home')
-      leave(hint, 'home')
-    }
-    if (shown === 'result') leave(compare, 'result')
+    if (shown === 'home') leave(hint, 'home')
   }
   const phrase = history.state?.phrase
-  back.hidden = !phrase && mode !== 'more'
+  back.hidden = !phrase && mode !== 'more' && mode !== 'versus'
   back.classList.toggle('py', mode === 'more')
   if (mode === 'more') back.innerHTML = paint(c)
-  else back.textContent = phrase?.word ?? ''
+  else back.textContent = mode === 'versus' ? copy.done : (phrase?.word ?? '')
   document.body.className = shown = mode
-  compare.hidden = mode !== 'result'
+  $('#home').hidden = mode === 'home' || mode === 'versus'
+  if (mode === 'home') delete mine.dataset.audio
+  mine.hidden = mode !== 'result' || !mine.dataset.audio
   if (mode !== 'result') others.replaceChildren()
   else
     for (const b of others.querySelectorAll('button')) {
@@ -557,17 +592,16 @@ function render(still = false) {
   if (!(mode === 'result' && part('.board')) && !(mode === 'more' && part('.shelf'))) window.scrollTo(0, 0)
   if (mode === 'result') resultPage(page, c, still)
   else if (mode === 'more') morePage(c, d, still)
-  else if (mode === 'manual') {
+  else if (mode === 'versus') versusPage(c, d, e)
+  else if (mode === 'phrase') wordPage(spoken(c), quiet)
+  else if (turn || !quiet) {
     selection = {}
     spell()
-  } else if (mode === 'phrase') wordPage(spoken(c), quiet)
-  else main.replaceChildren()
+  }
   if (ready) say(mode === 'home' ? copy.prompt : '')
   if (still || !turn) return
   glide(mic, before, undefined, duration.flight)
-  if (mode === 'home') enter([$('#examples')], 'translateY(16px)', duration.move)
-  if (mode === 'result') enter([compare], 'translateX(12px)', duration.move)
-  if (mode === 'manual' || mode === 'phrase' || mode === 'more')
+  if (mode === 'home' || mode === 'phrase' || mode === 'more')
     enter(main.children, 'translateY(16px)', duration.move, duration.exit / 3)
 }
 let kind = '',
@@ -656,13 +690,13 @@ function show(r: Result) {
     return
   }
   const best = valid[0].key
-  select(best, undefined, base(best))
+  select(best, low ? familiar(best) : undefined, base(best))
   if (low)
     others.innerHTML = valid
       .slice(0, 4)
       .map(
         (c) =>
-          `<button class="py" aria-pressed="${c.key === best}" data-open="${c.key}">${paint(c.key)}</button>`,
+          `<button aria-pressed="${c.key === best}" data-open="${c.key}" data-letter="${familiar(c.key)}"><span>${familiar(c.key)}</span><span class="py">${paint(c.key)}</span></button>`,
       )
       .join('')
   if (low) enter(others.children, 'translateX(-12px)', duration.swap, duration.exit / 3)
@@ -698,6 +732,9 @@ async function record() {
     const r = await recording.result
     if (active !== recording) return
     cancel()
+    if (mine.dataset.audio) URL.revokeObjectURL(mine.dataset.audio)
+    delete mine.dataset.audio
+    if (!('silent' in r)) mine.dataset.audio = URL.createObjectURL(own(recording.chunks))
     show(r)
   } catch (e) {
     const denied =
@@ -729,8 +766,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && active) cancel()
 })
 document.addEventListener('click', (e) => {
-  const b = (e.target as Element).closest('button')
-  if (!b) return
+  const at = e.target as Element
+  // 首页那一整条都能点，不只是小话筒。
+  const b = at.closest('button') ?? (shown === 'home' && at.closest('#dock') ? mic : null)
+  if (!b || b.disabled) return
   const halt = b === compare && b.ariaPressed === 'true'
   silence()
   if (b.hasAttribute('data-download')) {
@@ -741,7 +780,7 @@ document.addEventListener('click', (e) => {
   cancel()
   if (!dict) return
   const d = b.dataset
-  if (b === back && shown === 'more') {
+  if (b === back && (shown === 'more' || shown === 'versus')) {
     goHome()
   } else if (b.id === 'more') {
     const from = part('.grid span')?.getBoundingClientRect()
@@ -758,11 +797,20 @@ document.addEventListener('click', (e) => {
     if (from && home) fly(home, from)
   }
   else if (b.id === 'home') setHash('')
-  else if (b.id === 'spell' || 'manual' in d) setHash('spell')
+  else if ('manual' in d) setHash('')
+  else if (b === mine) void player.play(d.audio!, syllablePath(key))
+  else if (d.pair) {
+    history.replaceState(history.state, '', '#/vs/' + key + '/' + d.pair + '/' + char)
+    render()
+    compare.click()
+  } else if ('say' in d) pronounce(d.say!, true, d.letter)
   else if (b === compare) {
     if (halt) return
+    if (shown === 'result' && rows.length > 1)
+      setHash('vs/' + key + '/' + partners()[0] + '/' + char, anchor, history.state?.phrase, true)
     reading(true)
-    void player.play(...comparison(rows, key, heard).map(syllablePath)).then((done) => {
+    const pair = shown === 'versus' ? [base(key), decodeURIComponent(location.hash.split('/')[3])] : [base(key)]
+    void player.play(...comparison(pair, key, heard).map(syllablePath)).then((done) => {
       if (done) reading(false)
     })
   }
@@ -838,12 +886,6 @@ document.addEventListener('visibilitychange', () => {
     cancel()
   }
 })
-// 窄屏只放得下一行声调，宽窄一换就重排这一页；正在听、正在读的都不打断。
-matchMedia('(max-width:600px)').onchange = () => {
-  if (shown !== 'result') return
-  resultPage(key, char, true)
-  player.show?.()
-}
 function network() {
   if (!ready) return
   if (!navigator.onLine)
@@ -878,9 +920,6 @@ async function init() {
       words = wordIndex(dict)
       render()
     }
-    document
-      .querySelectorAll<HTMLButtonElement>('#examples button,#spell')
-      .forEach((b) => (b.disabled = false))
     await load(
       (p, downloading) => {
         const percent = Math.floor(p * 100) + '%'

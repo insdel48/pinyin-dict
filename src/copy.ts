@@ -8,6 +8,11 @@ export const copy = {
   unclear: '没听清，再读一次',
   again: '再读一次',
   compare: '比一比',
+  tones: '四声连读',
+  listenAgain: '再听一遍',
+  done: '看完了',
+  mine: '听自己',
+  noWord: '没有这个词，点拼音看字',
   moreChars: '更多字',
   moreWords: '更多词',
   close: '关闭',
@@ -17,26 +22,12 @@ export const copy = {
   offline: '离线可用',
   disconnected: '已断网',
   preparing: '正在准备…',
-  download: '正在下载语音包',
-  failed: '下载没完成',
+  download: '正在准备声音',
+  failed: '声音没准备好',
   initial: '声母',
   final: '韵母',
   empty: '无声母',
   tone: (n: number) => n + '声',
-  examples: [
-    [
-      ['四', 'si4'],
-      ['十', 'shi2'],
-    ],
-    [
-      ['心', 'xin1'],
-      ['星', 'xing1'],
-    ],
-    [
-      ['南', 'nan2'],
-      ['蓝', 'lan2'],
-    ],
-  ],
 }
 // 名称、要领、要领的注音
 const tips: Record<string, [string, string, string]> = {

@@ -33,7 +33,7 @@ export class Player {
   }
   private highlight(a: HTMLAudioElement, k: string) {
     document
-      .querySelectorAll(`body > main :is([data-key="${k}"],[data-sound="${k}"],[data-switch="${k.slice(0, -1)}"])`)
+      .querySelectorAll(`body > main :is([data-key="${k}"])`)
       .forEach((n) => n.classList.add('playing'))
     const line = document.querySelector<SVGPathElement>('body > main #line' + k.at(-1))
     if (!line) return
@@ -81,7 +81,7 @@ export class Player {
           if (key) this.highlight(a, key)
           else
             document
-              .querySelectorAll<HTMLElement>('body > :is(main, footer, nav) [data-audio], body > main [data-audio], #mine')
+              .querySelectorAll<HTMLElement>('body > main [data-audio], #mine')
               .forEach((n) => n.classList.toggle('playing', (n.dataset.audio ?? '').split(' ').includes(path)))
         }
         this.show()
