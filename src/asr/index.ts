@@ -64,6 +64,7 @@ export function listen({ onOpen, onLevel, onThink }: Hooks) {
     timer: number
   const endpoint = new Endpoint()
   let asked = false
+  const chunks: Float32Array[] = []
   let resolve!: (r: Result) => void, reject!: (e: Error) => void
   const result = new Promise<Result>((ok, no) => {
     resolve = ok
@@ -124,6 +125,7 @@ export function listen({ onOpen, onLevel, onThink }: Hooks) {
       const rms = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / x.length)
       const { level, done } = endpoint.update(rms)
       onLevel(level)
+      chunks.push(x.slice())
       worker.postMessage({ pcm: x }, [x.buffer])
       if (!done || asked) return
       if (!endpoint.heard) return stop()
@@ -136,5 +138,5 @@ export function listen({ onOpen, onLevel, onThink }: Hooks) {
     reject(e)
     stop()
   })
-  return { result, stop }
+  return { result, stop, chunks }
 }

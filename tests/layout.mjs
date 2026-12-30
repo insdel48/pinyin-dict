@@ -7,7 +7,8 @@ const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
 try {
   const url = server.resolvedUrls.local[0]
-  await Promise.all([checkEntries(browser, url), checkMore(browser, url)])
+  await checkEntries(browser, url)
+  await checkMore(browser, url)
   console.log('每个字的字页和「更多字」都放得下')
 } finally {
   await browser.close()
@@ -16,13 +17,13 @@ try {
 
 async function checkEntries(browser, url) {
   const one = async ([width, height, min]) => {
-  const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce' })
-  await page.route('https://**', (r) => r.abort())
-  await page.goto(url + '#/shi1')
-  await page.waitForSelector('.grid')
-  await page.evaluate(async () => {
-    await document.fonts.ready
-  })
+    const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce' })
+    await page.route('https://**', (r) => r.abort())
+    await page.goto(url + '#/shi1')
+    await page.waitForSelector('.words [data-term]')
+    await page.evaluate(async () => {
+      await document.fonts.ready
+    })
     await page.setViewportSize({ width, height })
     const result = await page.evaluate(async (min) => {
       const dict = await (await fetch('data/dict.json')).json()
@@ -41,7 +42,10 @@ async function checkEntries(browser, url) {
         const [c, k] = id.split('|')
         history.replaceState({}, '', '#/' + k + '/' + c)
         window.onpopstate()
-        const panel = $('.detail'),
+        const panel = $('main'),
+          detail = rect($('.detail')),
+          hero = rect($('.hero')),
+          near = rect($('.near')),
           box = rect(panel),
           board = rect($('.board')),
           exp = $('.exp'),
@@ -51,13 +55,11 @@ async function checkEntries(browser, url) {
         sizes[size] = (sizes[size] ?? 0) + 1
         check(grid.textContent === c, id, 'selection')
         if (innerWidth === 800) check(box.bottom >= rect($('#dock')).top - 1, id, 'portrait fill')
-        if ($('.picture img') && innerWidth === 1152)
-          check(rect($('.picture img')).width >= 109, id, 'image')
-        if (innerWidth === 800 && $('.picture img'))
-          check(rect($('.picture img')).width >= 149, id, 'image')
-        if ($('.board').dataset.count === '1' && innerWidth > 600) {
+        if ($('.picture img') && innerWidth === 1152) check(rect($('.picture img')).width >= 109, id, 'image')
+        if (innerWidth === 800 && $('.picture img')) check(rect($('.picture img')).width >= 149, id, 'image')
+        if (innerWidth > 600) {
           check(
-            parseFloat(getComputedStyle($('.cell')).fontSize) >= 42 &&
+            parseFloat(getComputedStyle($('.letters button')).fontSize) >= 42 &&
               parseFloat(getComputedStyle($('.cell .py')).fontSize) >= 34,
             id,
             'single row',
@@ -70,14 +72,21 @@ async function checkEntries(browser, url) {
           'page',
         )
         check(
-          box.bottom <= rect($('#dock')).top + 1 &&
-            rect(exp).bottom <= box.bottom &&
+          (innerWidth === 1152
+            ? board.right - parseFloat(getComputedStyle($('.board')).paddingRight) <= rect($('#mic')).left
+            : box.bottom <= rect($('#dock')).top + 1) &&
+            detail.bottom <= board.top &&
+            near.bottom <= board.top &&
             panel.scrollWidth <= panel.clientWidth + 1,
           id,
           'detail',
         )
         check(
-          rect(grid).top >= rect($('.letters')).bottom && rect(grid).bottom <= rect(words).top,
+          rect(grid).top >= hero.top &&
+            rect(grid).bottom <= rect($('.letters')).top &&
+            (innerWidth === 1152
+              ? hero.right <= rect(words).left
+              : rect($('.letters')).bottom <= rect(words).top),
           id,
           'grid',
         )
@@ -86,6 +95,9 @@ async function checkEntries(browser, url) {
           check(parseFloat(getComputedStyle(el).fontSize) >= min, id, 'ruby')
         for (const el of panel.querySelectorAll('button,.word,.exp')) {
           const r = rect(el)
+          if (el.matches('.exp')) check(r.bottom <= near.top, id, 'explanation overlaps similar sounds')
+          if (el.matches('.other,#compare'))
+            check(r.left >= near.left && r.right <= near.right + 1, id, 'similar sounds')
           check(
             (r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom && r.top >= box.top) ||
               el.hasAttribute('data-char'),
@@ -122,8 +134,9 @@ async function checkEntries(browser, url) {
         const picture = $('.picture')
         check(
           rect(picture).left >= rect(grid).right - 1 &&
-            rect(picture).top >= rect($('.letters')).bottom &&
-            rect(picture).bottom <= rect(words).top,
+            rect(picture).top >= hero.top &&
+            rect(picture).bottom <= hero.bottom &&
+            rect(picture).right <= hero.right + 1,
           id,
           'picture',
         )
@@ -177,12 +190,23 @@ async function checkMore(browser, url) {
           }
           history.replaceState({}, '', '#/more/' + k + '/' + c)
           window.onpopstate()
-          check($('.story .grid').textContent === c, '选中的字')
+          check(
+            $('.story .grid').textContent === c && $('.chars [aria-pressed=true]').textContent === c,
+            '选中的字',
+          )
           check(document.documentElement.scrollWidth <= innerWidth, '页面横向溢出')
           check(document.documentElement.scrollHeight <= innerHeight, '页面纵向溢出')
-          check($('.story').getBoundingClientRect().bottom <= document.querySelector('#dock').getBoundingClientRect().top + 1, '被麦克风挡住')
+          check(
+            $('.story').getBoundingClientRect().bottom <=
+              document.querySelector('#dock').getBoundingClientRect().top + 1,
+            '被麦克风挡住',
+          )
           for (const el of $('.story').querySelectorAll('.term,.name,.mean,.exp'))
-            check(el.scrollWidth <= el.clientWidth + 2 || el.tagName === 'SPAN' && getComputedStyle(el).display === 'inline', '放不下 ' + el.className)
+            check(
+              el.scrollWidth <= el.clientWidth + 2 ||
+                (el.tagName === 'SPAN' && getComputedStyle(el).display === 'inline'),
+              '放不下 ' + el.className,
+            )
           for (const el of $('.story').querySelectorAll('.mean')) check(el.textContent, '词语没有意思')
           for (const el of document.querySelectorAll('body > main button')) {
             if (!el.offsetWidth) continue

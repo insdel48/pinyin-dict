@@ -88,5 +88,5 @@ export function manual(keys: string[], selection: Selection, contour: (i: number
       all.map((k) => k.final),
       finals,
     )
-  return `<div class="builder card ${tails.length > 20 ? 'dense' : ''}">${group('head', heads, copy.initial)}${group('final', tails, copy.final)}${group('number', [1, 2, 3, 4], '')}</div>`
+  return `<div class="builder">${group('head', heads, copy.initial)}${group('final', tails, copy.final)}${group('number', [1, 2, 3, 4], '')}</div>`
 }

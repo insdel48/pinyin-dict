@@ -28,10 +28,18 @@ export function lexicon(tokens: string, words: Map<string, string[]>, extra: str
   return entries
 }
 export function spelling(s: string[]) {
-  if (s.length !== 3) return s
-  const [a, b, c] = s.map(base),
+  if (s.length !== 3 && s.length !== 4) return s
+  // 三拼音节分四段读：g—u—a—guā。中间的 i、u、ü 和后面的韵母合起来，就是两拼的读法。
+  const c = base(s.at(-1)!),
     h = initial(c),
     r = c.slice(h.length)
+  const a = base(s[0])
+  let b = base(s[1])
+  if (s.length === 4) {
+    const glide = { yi: 'i', wu: 'u', yu: /^[jqx]/.test(h) ? 'u' : 'v' }[b] ?? b
+    if (!/^[iuv]$/.test(glide) || glide + base(s[2]) !== r) return s
+    b = r
+  }
   const finals: Record<string, string> = {
     i: 'yi',
     in: 'yin',
@@ -59,7 +67,7 @@ export function spelling(s: string[]) {
     h: 'he',
   }
   const standalone = /^[jqx]u/.test(c) ? 'y' + r : (finals[r] ?? r.replace(/^i/, 'y').replace(/^u/, 'w'))
-  return h && (a === h + 'i' || a === names[h] || a === h) && (b === standalone || b === r) ? [s[2]] : s
+  return h && (a === h + 'i' || a === names[h] || a === h) && (b === standalone || b === r) ? [s.at(-1)!] : s
 }
 const add = (x: number, y: number) =>
   x === -Infinity ? y : y === -Infinity ? x : Math.max(x, y) + Math.log1p(Math.exp(-Math.abs(x - y)))
@@ -143,7 +151,7 @@ export class Search {
     for (const path of this.beam) {
       const r = row(path.history)
       merge({ ...path, score: path.score + r[0] })
-      if (path.keys.length === 3) continue
+      if (path.keys.length === 4) continue
       for (const [id, key] of this.edges.get(path.pending)!) {
         if (r[id] < -16) continue
         merge({
@@ -167,7 +175,10 @@ export class Search {
   }
   /** syllable：专听单个音节的那一层给每个音打的分，只读一个音时和逐帧的得分合起来排。 */
   result(syllable?: Map<string, number>): Result {
-    const complete = this.beam.find((p) => !p.pending && p.keys.length)
+    // 四段只可能是拼读，拼不成一个音的不算。
+    const complete = this.beam.find(
+      (p) => !p.pending && p.keys.length && (p.keys.length < 4 || spelling(p.keys).length === 1),
+    )
     const ranked = this.nodes
       .filter((n) => n.key && Number.isFinite(n.score))
       .sort((a, b) => b.score - a.score)
@@ -186,8 +197,8 @@ export class Search {
         // 束内的不同前缀可以拼出同一个整音，将这些路径的概率合并。
         const finals = new Map<string, number>()
         for (const p of this.beam) {
-          if (p.pending || p.keys.length !== 3) continue
-          const last = p.keys[2]
+          if (p.pending || p.keys.length !== complete.keys.length) continue
+          const last = p.keys.at(-1)!
           finals.set(last, add(finals.get(last) ?? -Infinity, p.score))
         }
         const candidates = Array.from(finals, ([key, score]) => ({ key, score })).sort(

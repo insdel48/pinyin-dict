@@ -1,9 +1,6 @@
 import { reduced } from './motion'
 
 export const syllablePath = (key: string) => 'audio/syl/' + key + '.mp3'
-export function comparison(rows: string[], key: string) {
-  return rows.length > 1 ? rows.map((s) => s + key.at(-1)) : [1, 2, 3, 4].map((n) => rows[0] + n)
-}
 
 // 一个读完歇一下再读下一个，耳朵和眼睛都跟得上。
 const rest = 160
@@ -36,7 +33,7 @@ export class Player {
   }
   private highlight(a: HTMLAudioElement, k: string) {
     document
-      .querySelectorAll(`body > main :is([data-key="${k}"],[data-switch="${k.slice(0, -1)}"])`)
+      .querySelectorAll(`body > main :is([data-key="${k}"])`)
       .forEach((n) => n.classList.add('playing'))
     const line = document.querySelector<SVGPathElement>('body > main #line' + k.at(-1))
     if (!line) return
@@ -63,13 +60,15 @@ export class Player {
       if (!first) await new Promise((r) => setTimeout(r, rest))
       if (this.turn !== turn) return false
       if (this.blocked()) break
-      if (!this.media.has(path.normalize())) continue
+      const mine = path.startsWith('blob:')
+      if (!mine && !this.media.has(path.normalize())) continue
       first = false
-      const a = (this.audio = new Audio(import.meta.env.BASE_URL + path))
+      const a = (this.audio = new Audio(mine ? path : import.meta.env.BASE_URL + path))
       const key = path.match(/^audio\/syl\/(.+)\.mp3$/)?.[1]
       if (
         import.meta.env.PROD &&
         !key &&
+        !mine &&
         navigator.serviceWorker &&
         !navigator.serviceWorker.controller
       ) {
@@ -82,8 +81,8 @@ export class Player {
           if (key) this.highlight(a, key)
           else
             document
-              .querySelectorAll<HTMLElement>('body > main [data-audio]')
-              .forEach((n) => n.classList.toggle('playing', n.dataset.audio!.split(' ').includes(path)))
+              .querySelectorAll<HTMLElement>('body > main [data-audio], #mine')
+              .forEach((n) => n.classList.toggle('playing', (n.dataset.audio ?? '').split(' ').includes(path)))
         }
         this.show()
       })

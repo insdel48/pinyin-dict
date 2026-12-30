@@ -83,7 +83,7 @@ try {
       this.addEventListener(
         'playing',
         () => {
-          window.played.push(decodeURI(this.src).split('/audio/')[1])
+          window.played.push(this.src.startsWith('blob:') ? 'mine' : decodeURI(this.src).split('/audio/')[1])
           if (document.body.classList.contains('listening')) window.overlaps.push(this.src)
         },
         { once: true },
@@ -112,35 +112,33 @@ try {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller && crossOriginIsolated)
   await page.waitForFunction(
     () =>
-      document.querySelector('#hint').textContent.includes('正在下载') &&
+      document.querySelector('#hint').textContent.includes('正在准备声音') &&
       parseInt(document.querySelector('#mic').style.getPropertyValue('--progress')) > 0,
   )
   await shot('downloading')
   release()
   await page.waitForSelector('#hint button')
   assert(await page.isDisabled('#mic'))
-  assert.match(await page.innerText('#hint'), /下载没完成/)
-  assert(await page.evaluate(() => window.hints.some(([, t]) => t.includes('正在下载'))))
+  assert.match(await page.innerText('#hint'), /声音没准备好/)
+  assert(await page.evaluate(() => window.hints.some(([, t]) => t.includes('正在准备声音'))))
   assert(
     await page.evaluate(() =>
-      getComputedStyle(document.querySelector('#mic'), '::before').backgroundImage.includes(
-        'conic-gradient',
-      ),
+      getComputedStyle(document.querySelector('#mic'), '::before').backgroundImage.includes('conic-gradient'),
     ),
   )
   await shot('failed')
   corrupt = false
   await page.click('#hint button')
   await page.waitForFunction(
-    () =>
-      document.querySelector('#status').textContent === '' && !document.querySelector('#mic').disabled,
+    () => document.querySelector('#status').textContent === '' && !document.querySelector('#mic').disabled,
   )
   await page.waitForSelector('#mic:enabled')
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
   const continuity = await page.evaluate(async () => {
     const mic = document.querySelector('#mic')
     const home = mic.getBoundingClientRect()
-    document.querySelector('#spell').click()
+    for (const sel of ['[data-head="sh"]', '[data-final="i"]', '[data-number="1"]'])
+      document.querySelector(sel).click()
     const anim = mic
       .getAnimations()
       .find((a) => a instanceof Animation && a.effect.getKeyframes().some((f) => f.transform))
@@ -150,15 +148,16 @@ try {
     document.querySelector('#home').click()
     const reversed = mic.getBoundingClientRect()
     return (
-      home.width === 220 &&
-      mid.width < 220 &&
-      mid.width > 88 &&
+      home.width === 64 &&
+      mid.width < 112 &&
+      mid.width > 64 &&
       Math.abs(reversed.top - mid.top) < 1 &&
       Math.abs(reversed.width - mid.width) < 1 &&
       document.querySelector('#mic') === mic
     )
   })
   assert(continuity)
+  await page.waitForFunction(() => !document.querySelector('.ghost'))
   const first = await cached()
   for (const path of ['index.html', 'data/dict.json', 'data/audio.json', 'data/words.json'])
     assert(first.includes(path), path)
@@ -177,31 +176,37 @@ try {
     async () => !!(await caches.match(new URL('audio/word/老师-lǎo-shī.mp3', location.href))),
   )
   assert(!(await cached()).includes('audio/word/狮子-shī-zi.mp3'))
+  assert(!(await recorded()).includes('mine'))
+  await page.click('#mine')
+  await page.waitForFunction(() => window.played.includes('mine') && window.played.at(-1) === 'syl/shi1.mp3')
+  assert.deepEqual((await recorded()).slice(-2), ['mine', 'syl/shi1.mp3'])
   await page.click('#compare')
-  await page.waitForSelector('.cell.playing[data-key="shi1"]')
-  await page.waitForFunction(
-    () => {
-      const el = document.querySelector('.cell.playing[data-key="shi1"]')
-      return (
-        el && getComputedStyle(el).backgroundColor === getComputedStyle(document.documentElement).color
-      )
-    },
-    null,
-    { timeout: 1400 },
-  )
-  await page.waitForSelector('.cell.playing[data-key="si1"]')
+  await page.waitForURL('**/#/vs/shi1/si/*')
+  for (const k of ['shi1', 'si1']) {
+    await page.waitForSelector('main .half .playing[data-key="' + k + '"]')
+    await page.waitForFunction(
+      (k) => {
+        const lit = [...document.querySelectorAll('main .half')].filter(
+          (h) => getComputedStyle(h, '::after').opacity === '1',
+        )
+        return lit.length === 1 && lit[0].querySelector('[data-key="' + k + '"].playing') !== null
+      },
+      k,
+      { timeout: 1400 },
+    )
+  }
   await shot('compare')
   assert.deepEqual((await recorded()).slice(-2), ['syl/shi1.mp3', 'syl/si1.mp3'])
-  await page.click('header', { position: { x: 400, y: 30 } })
-  assert.equal(await page.locator('.cell.playing').count(), 0)
+  await page.mouse.click(8, 8)
+  assert.equal(await page.locator('.half .playing').count(), 0)
+  await page.click('#back')
+  await page.waitForSelector('body.result .grid')
   assert.deepEqual(await page.evaluate(() => window.overlaps), [])
   console.log('麦克风', decodeURI(page.url()))
   const syllables = media.filter((p) => p.startsWith('audio/syl/'))
   await page.waitForFunction(
     async (paths) => {
-      const stored = new Set(
-        (await (await caches.open('pinyin-media')).keys()).map((r) => decodeURI(r.url)),
-      )
+      const stored = new Set((await (await caches.open('pinyin-media')).keys()).map((r) => decodeURI(r.url)))
       return paths.every((p) => stored.has(new URL(p, location.href).href))
     },
     syllables,
@@ -224,7 +229,7 @@ try {
   assert(await page.evaluate(() => crossOriginIsolated))
   assert(
     await page.evaluate(() =>
-      window.hints.every(([ms, t]) => !t.includes('下载') && (!t.includes('正在准备') || ms >= 300)),
+      window.hints.every(([ms, t]) => !t.includes('正在准备声音') && (!t.includes('正在准备') || ms >= 300)),
     ),
   )
   await page.click('.word[data-audio]')
@@ -232,7 +237,8 @@ try {
   assert.equal((await recorded())[0], 'word/老师-lǎo-shī.mp3')
   await page.click('.cell[data-key="shi1"]')
   await page.waitForSelector('.tone .playing', { state: 'attached', timeout: 3000 })
-  await page.click('[data-char="狮"]')
+  await hear('[data-char="狮"]', 'syl/shi1.mp3')
+  assert.equal(await page.innerText('main .grid'), '狮')
   await page.goBack()
   await page.waitForSelector('.grid')
   await page.waitForTimeout(220)
@@ -247,31 +253,39 @@ try {
   }
   for (const target of ['.grid', '.picture [data-read]'])
     await hear(target, 'syl/shi1.mp3', 'word/老师-lǎo-shī.mp3')
-  await page.goto(url + '#/shen1')
-  await hear('[data-row="shen"] [data-guide="sh"]', 'syl/shen1.mp3')
-  assert.deepEqual(
-    await page.locator('[data-kind]').evaluateAll((bs) => bs.map((b) => b.dataset.kind)),
-    ['sh', 's', '-n', 'ng'],
-  )
+  await hear('.other[data-open="si1"]', 'syl/si1.mp3')
+  await page.goto(url + '#/vs/shen1/sen/身')
+  await hear('[data-base="shen"] [data-guide="sh"]', 'syl/shen1.mp3')
+  assert.deepEqual(await page.locator('[data-kind]').evaluateAll((bs) => bs.map((b) => b.dataset.kind)), [
+    'sh',
+    's',
+    '-n',
+    'ng',
+  ])
   await shot('mouth-pairs')
   await hear('[data-kind="s"]', 'syl/sen1.mp3')
   await hear('[data-kind="ng"]', 'syl/seng1.mp3')
   await hear('.diagram', 'syl/seng1.mp3')
   await page.mouse.click(8, 8)
   assert.equal(await page.locator('dialog[open]').count(), 0)
-  await page.click('#spell')
+  await page.click('#back')
+  await page.click('#home')
   await page.click('[data-final="er"]')
   await page.click('[data-number="2"]')
   await page.waitForSelector('.chosen[data-key="er2"]')
-  await page.click('#spell')
+  await page.click('#home')
   await page.click('[data-final="ang"]')
   await page.click('[data-number="3"]')
   await page.waitForSelector('.needed [data-head="zh"]:enabled')
   await shot('spell-reminder')
   await page.click('[data-number="3"]')
   assert.equal(await page.locator('.needed').count(), 0)
+  await page.goto(url + '#/spell')
+  await page.waitForSelector('body.home .builder')
+  await hear('[data-final="en"]', 'syl/en1.mp3')
+  await hear('[data-head="sh"]', 'syl/shi1.mp3')
+  await hear('[data-number="1"]', 'syl/shi1.mp3', 'syl/en1.mp3', 'syl/shen1.mp3')
   await page.click('#home')
-  await page.click('#spell')
   await page.click('[data-head="zh"]')
   assert(await page.isDisabled('[data-final="in"]'))
   await page.click('[data-head="zh"]')
@@ -281,7 +295,12 @@ try {
   await page.goto(url + '#/chang2/长')
   await page.waitForSelector('.chosen[data-key="chang2"]')
   assert.equal(await page.innerText('.grid'), '长')
+  await hear('.readings [data-open="zhang3"]', 'syl/zhang3.mp3')
+  assert.equal(await page.innerText('main .grid'), '长')
+  assert.equal(await page.innerText('main .chosen .py'), 'zhǎng')
   await page.context().setOffline(false)
+  await page.goto(url + '#/word/shi1-ma2')
+  assert.equal(await page.innerText('.none'), '没有这个词，点拼音看字')
   await page.goto(url + '#/word/shi1-zi5')
   await page.waitForFunction(() => window.played.includes('word/狮子-shī-zi.mp3'))
   await page.click('.wordpage [data-letter="子"]')
@@ -297,13 +316,16 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   assert((await page.goto(url)).fromServiceWorker())
   await page.waitForSelector('#mic:enabled')
-  await page.click('#home')
-  await page.click('#examples [data-letter="蓝"]')
+  for (const s of ['[data-head="l"]', '[data-final="an"]', '[data-number="2"]']) await page.click(s)
+  await page.click('main [data-char="蓝"]')
   assert.equal(await page.innerText('.grid'), '蓝')
   await page.click('#home')
+  await page.waitForFunction(
+    () => !document.querySelector('.ghost') && !document.querySelector('#mic').getAnimations().length,
+  )
   await page.click('#mic')
   await page.waitForURL('**/#/shi1/*', { timeout: 9000 })
-  console.log('断网重开、播放、自己拼、多音字、词语、离线识别通过')
+  console.log('断网重开、播放、首页拼读、多音字、词语、离线识别通过')
   await page.context().setOffline(false)
   await page.waitForTimeout(750)
   await page.click('#mic')
@@ -316,8 +338,22 @@ try {
   })
   await page.click('#mic')
   await page.waitForSelector('#others [aria-pressed=true]')
+  await page.waitForFunction(() => !document.querySelector('.ghost'))
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  )
+  assert.deepEqual(await page.evaluate(checkLayout), [])
   for (const k of ['si1', 'shi1']) {
-    await page.click('#others [data-open="' + k + '"]')
+    const candidate = '#others [data-open="' + k + '"]'
+    assert(await page.innerText(candidate + ' .py'))
+    assert(await page.innerText(candidate + ' span:first-child'))
+    await hear(candidate, 'syl/' + k + '.mp3')
+    assert.equal(await page.innerText('main .grid'), await page.getAttribute(candidate, 'data-letter'))
     assert.equal(await page.locator('#others button').count(), 4)
     assert.equal(await page.getAttribute('#others [aria-pressed=true]', 'data-open'), k)
   }
@@ -355,6 +391,7 @@ try {
   assert.equal(await page.innerText('dialog h2'), '还没允许用麦克风，请大人在浏览器设置里打开')
   await shot('denied')
   await page.keyboard.press('Escape')
+  await page.close()
   const failures = []
   const sizes = [
     [1152, 720],
@@ -363,6 +400,8 @@ try {
     [1152, 620],
     [800, 1180],
     [390, 780],
+    [360, 640],
+    [390, 720],
   ]
   const look = async ([width, height]) => {
     const page = await context.newPage()
@@ -386,20 +425,42 @@ try {
         ['xing', 'xing1/星'],
         ['lao', 'lao3/老'],
         ['word', 'word/shi1-zi5'],
+        ['teacher', 'word/lao3-shi1'],
+        ['ma', 'ma1/妈'],
         ['more', 'more/shi4/' + dict.syllables.shi4.c.at(-1)],
         ['spell', 'spell'],
+        ['chang', 'chang2/长'],
+        ['vs', 'vs/shi1/si/师'],
+        ['vs2', 'vs/shen1/sheng/身'],
+        ['none', 'word/shi1-ma2'],
       ]) {
         await page.goto(url + '#/' + path)
         await page.waitForFunction((path) => decodeURI(location.hash) === '#/' + path, path)
-        await page.waitForFunction((home) => {
-          const mic = document.querySelector('#mic')
-          return (
-            document.body.classList.contains('home') === home &&
-            mic.getAnimations().every((a) => a.playState === 'finished') &&
-            Math.abs(mic.getBoundingClientRect().width - (home ? 220 : innerWidth <= 600 ? 76 : 88)) <
-              0.1
-          )
-        }, name === 'home')
+        const home = ['home', 'spell'].includes(name),
+          vs = name.startsWith('vs')
+        await page.waitForFunction(
+          ({ home, vs }) => {
+            const mic = document.querySelector('#mic')
+            return (
+              document.body.classList.contains('home') === home &&
+              document.body.classList.contains('versus') === vs &&
+              mic.getAnimations().every((a) => a.playState === 'finished') &&
+              Math.abs(
+                mic.getBoundingClientRect().width -
+                  (vs
+                    ? 0
+                    : home
+                      ? innerWidth <= 600
+                        ? 56
+                        : 64
+                      : innerWidth <= 600
+                        ? 76
+                        : Math.min(112, innerHeight * 0.16)),
+              ) < 0.1
+            )
+          },
+          { home, vs },
+        )
         await page.evaluate(async () => {
           await document.fonts.ready
           await Promise.all(
@@ -416,16 +477,44 @@ try {
           assert((await page.locator('.wordpage img').boundingBox()).width >= 100)
         }
         if (name === 'spell') assert.equal(await page.innerText('[data-head=""]'), '无声母')
-        if (name === 'home') assert((await page.locator('#spell').boundingBox()).y >= 8)
+        if (home) {
+          const top = await page.locator('#dock').boundingBox()
+          const tone = await page.locator('[data-number="4"]').boundingBox()
+          assert(tone.y + tone.height + 3 <= height, '四声按钮底边被截断')
+          assert(
+            top.y >= 8 && top.y + top.height <= (await page.locator('.options h2').first().boundingBox()).y,
+          )
+          assert.deepEqual(await page.evaluate(checkLayout), [])
+          await page.click('[data-head="sh"]')
+          await page.click('[data-final="en"]')
+          await page.waitForTimeout(350)
+          assert.equal(await page.locator('.options .chosen[aria-pressed=true]').count(), 2)
+          assert.deepEqual(await page.evaluate(checkLayout), [])
+        }
         await shot(name + suffix)
-        const box = await page.locator('#mic').boundingBox()
-        assert(Math.abs(box.x + box.width / 2 - width / 2) < 1)
+        if (vs) {
+          const [a, b] = await page
+            .locator('main .half')
+            .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
+          assert(
+            width > height
+              ? a.right === b.left && a.height === height
+              : a.bottom === b.top && a.width === width,
+          )
+        } else {
+          const box = await page.locator(home ? '#dock' : '#mic').boundingBox()
+          assert(
+            Math.abs(
+              home || width < height ? box.x + box.width / 2 - width / 2 : box.x + box.width - width + 32,
+            ) < 1,
+          )
+        }
         if (width === 1152 && ['shi', 'shen', 'lao', 'xing'].includes(name)) {
-          const left = await page.locator('.board').boundingBox(),
-            right = await page.locator('.detail').boundingBox()
-          assert.equal(left.height, right.height)
+          const left = await page.locator('.rail').boundingBox(),
+            right = await page.locator('.near').boundingBox()
+          assert.equal(left.y + left.height, right.y + right.height)
           const end = await page.locator('.exp:not([inert])').boundingBox()
-          assert(end.y + end.height < right.y + right.height, name + ' explanation overflow')
+          assert(end.y + end.height < right.y, name + ' explanation overflow')
           const terms = await page.locator('.words').boundingBox(),
             start = await page.locator('.exp rt').first().boundingBox()
           assert(start.y >= terms.y + terms.height, name + ' ruby overlap')
@@ -442,7 +531,7 @@ try {
         }
         const issues = await page.evaluate(checkLayout)
         if (issues.length) failures.push([name + suffix, issues])
-        if (name === 'shi') {
+        if (name === 'vs') {
           await page.locator('.guide').first().click()
           await shot('mouth' + suffix)
           await page.click('[data-kind="s"]')
@@ -453,13 +542,17 @@ try {
     await page.close()
   }
   // 每次三个窗口，再多会抢内存。
-  for (const group of [sizes.slice(0, 3), sizes.slice(3)]) await Promise.all(group.map(look))
+  for (let i = 0; i < sizes.length; i += 3) await Promise.all(sizes.slice(i, i + 3).map(look))
   await context.setOffline(false)
   const sample = await browser.newPage({
     serviceWorkers: 'block',
     viewport: { width: 390, height: 780 },
     reducedMotion: 'reduce',
   })
+  sample.on('pageerror', (e) => errors.push(e.message))
+  dict.syllables.che1 = { p: 'chē', c: ['车'] }
+  dict.syllables.ju1 = { p: 'jū', c: ['车'] }
+  dict.entries['车|che1'] = { w: [], e: '汽车。', ep: 'qì chē 。', pic: 'automobile' }
   const chars = [...'是事试市室视式世似适示饰士释势誓柿侍氏仕']
   assert.equal(chars.length, 20)
   dict.syllables.shi4.c = chars
@@ -502,16 +595,39 @@ try {
         return Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) / t.width
       })
     })
+  assert.notEqual(await sample.locator('.letters').evaluate(el => getComputedStyle(el).maskImage), 'none')
   assert((await portion()).some((v) => v > 0.45 && v < 0.55))
   await sample.goto(url + '#/shi4/仕')
   await sample.waitForSelector('[data-char="仕"][aria-pressed=true]')
   assert((await portion()).at(-1) > 0.99)
+  await sample.waitForFunction(() => getComputedStyle(document.querySelector('.letters')).maskImage === 'none')
   await sample.waitForSelector('#mic:enabled')
   if (dir) await sample.screenshot({ path: resolve(dir, 'twenty.png') })
+  await sample.route('**/pics/**', (route) => route.abort())
+  await sample.goto(url + '#/che1/车')
+  await sample.waitForSelector('.picture [data-read][hidden]', { state: 'attached' })
+  assert.equal(await sample.locator('main .word').count(), 0)
+  assert.equal(await sample.innerText('main .grid'), '车')
+  assert.equal(await sample.locator('.picture > .py').evaluate(el => getComputedStyle(el).gridColumn), '1 / -1')
+  await sample.click('#home')
+  for (const [width, height] of [[390, 720], [360, 640], [390, 780]]) {
+    await sample.setViewportSize({ width, height })
+    assert.deepEqual(await sample.evaluate(checkLayout), [])
+    const tone = await sample.locator('[data-number="4"]').boundingBox()
+    assert(tone.y + tone.height + 3 <= height)
+    if (height === 780)
+      assert(await sample.locator('.options > div').evaluateAll(groups => groups.every(g => g.scrollHeight <= g.clientHeight)))
+    for (const key of ['[data-head]:last-child', '[data-final]:last-child']) {
+      await sample.click(key)
+      assert.equal(await sample.getAttribute(key, 'aria-pressed'), 'true')
+      await sample.click(key)
+    }
+    assert.equal(await sample.evaluate(() => scrollY), 0)
+  }
   assert.deepEqual(errors, [])
 
   assert.deepEqual(failures, [])
-  console.log('六种尺寸、深浅色和 20 字横滑通过')
+  console.log('八种尺寸、深浅色和 20 字横滑通过')
 } finally {
   await browser.close()
   await server.close()
@@ -520,8 +636,35 @@ try {
 function checkLayout() {
   const problems = []
   if (document.documentElement.scrollWidth > innerWidth) problems.push('page width')
-  if (innerWidth === 1152 && document.documentElement.scrollHeight > innerHeight)
+  if (document.documentElement.scrollHeight > innerHeight)
     problems.push('page height ' + document.documentElement.scrollHeight)
+  if (innerWidth <= 600) {
+    const dock = document.querySelector('#dock').getBoundingClientRect()
+    for (const el of document.querySelectorAll('main .wordpage, main .near, main .board, main .story, main .shelf')) {
+      const rect = el.getBoundingClientRect()
+      if (rect.top < 0 || rect.bottom > dock.top + 1) problems.push(['outside', el.className, rect.bottom, dock.top])
+    }
+    const near = document.querySelector('main .near')
+    const exp = document.querySelector('main .exps .exp:not([inert])')
+    if (near && exp && exp.getBoundingClientRect().bottom > near.getBoundingClientRect().top)
+      problems.push('解释压住相似音')
+  }
+  function luminance(rgb) {
+    const [r, g, b] = rgb.match(/\d+/g).map((n) => {
+      const v = Number(n) / 255
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  for (const key of document.querySelectorAll(
+    'main .options:not(:last-child) .chosen, main [data-char][aria-pressed=true]',
+  )) {
+    const style = getComputedStyle(key)
+    const fg = luminance(style.color),
+      bg = luminance(style.backgroundColor)
+    if ((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) < 4.5)
+      problems.push(['contrast', key.innerText])
+  }
   function clipped(button) {
     const r = button.getBoundingClientRect()
     const scroll = button.closest('.letters, .chars, .story, .options>div,#others')
