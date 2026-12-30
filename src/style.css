@@ -1457,7 +1457,7 @@ dialog h2 {
   }
   .home > main {
     padding: 0 0 calc(6px + var(--safe));
-    min-height: calc(710px + var(--safe));
+    min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
   .options {
@@ -1473,7 +1473,15 @@ dialog h2 {
   }
   .builder {
     gap: 6px;
-    grid-template-rows: minmax(257px, 4fr) minmax(379px, 6fr) 56px;
+    grid-template-rows: minmax(0, 257fr) minmax(0, 379fr) 56px;
+  }
+  /* 地址栏挤占高度时，声母和韵母各自滑动，四声始终留在屏内。 */
+  .options:not(:last-child) > div {
+    grid-auto-rows: minmax(56px, 1fr);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-bottom: -3px;
+    padding-bottom: 3px;
   }
   .options:last-child > div {
     gap: 8px;
@@ -1535,7 +1543,7 @@ dialog h2 {
     grid-column: 1/-1;
     gap: 4px;
   }
-  .picture:has(.readings):not(:has(img)) > .py {
+  .picture:has(.readings):not(:has([data-read]:not([hidden]))) > .py {
     grid-column: 1/-1;
   }
   .readings button {
@@ -1694,16 +1702,21 @@ dialog h2 {
     font-size: 17px;
   }
 }
+@media (max-width: 600px) and (max-height: 759px) {
+  .result > main {
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 6px;
+    grid-template-rows: minmax(470px, 1fr) auto auto;
+  }
+}
 @media (max-width: 382px) {
   .options > div,
   .options:nth-child(2) > div {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  .home > main {
-    min-height: 838px;
-  }
   .builder {
-    grid-template-rows: minmax(322px, 5fr) minmax(446px, 7fr) 56px;
+    grid-template-rows: minmax(0, 5fr) minmax(0, 7fr) 56px;
   }
 }
 /* 减少动态效果：不移动、不缩放，只留很短的淡入和变色。 */

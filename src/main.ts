@@ -405,6 +405,7 @@ function pictures() {
     img.onerror = () => {
       const button = img.closest<HTMLElement>('[data-read]')
       if (button) button.hidden = true
+      else img.hidden = true
     }
   }
 }
@@ -444,7 +445,8 @@ function fitDetail() {
   exps.style.removeProperty('font-size')
   const buttons = Array.from(terms.querySelectorAll<HTMLElement>('.word'))
   buttons.forEach((b) => b.style.removeProperty('font-size'))
-  const tooWide = () => buttons.at(-1)!.getBoundingClientRect().right > terms.getBoundingClientRect().right
+  const last = buttons.at(-1)
+  const tooWide = () => last && last.getBoundingClientRect().right > terms.getBoundingClientRect().right
   for (let size = large ? 32 : 24; size >= 16 && tooWide(); size--)
     buttons.forEach((b) => (b.style.fontSize = size + 'px'))
   for (let size = large ? 31 : 22; size >= 18 && exps.scrollHeight > exps.clientHeight; size--)

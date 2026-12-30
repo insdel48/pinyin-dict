@@ -545,6 +545,10 @@ try {
     viewport: { width: 390, height: 780 },
     reducedMotion: 'reduce',
   })
+  sample.on('pageerror', (e) => errors.push(e.message))
+  dict.syllables.che1 = { p: 'chē', c: ['车'] }
+  dict.syllables.ju1 = { p: 'jū', c: ['车'] }
+  dict.entries['车|che1'] = { w: [], e: '汽车。', ep: 'qì chē 。', pic: 'automobile' }
   const chars = [...'是事试市室视式世似适示饰士释势誓柿侍氏仕']
   assert.equal(chars.length, 20)
   dict.syllables.shi4.c = chars
@@ -593,6 +597,27 @@ try {
   assert((await portion()).at(-1) > 0.99)
   await sample.waitForSelector('#mic:enabled')
   if (dir) await sample.screenshot({ path: resolve(dir, 'twenty.png') })
+  await sample.route('**/pics/**', (route) => route.abort())
+  await sample.goto(url + '#/che1/车')
+  await sample.waitForSelector('.picture [data-read][hidden]', { state: 'attached' })
+  assert.equal(await sample.locator('main .word').count(), 0)
+  assert.equal(await sample.innerText('main .grid'), '车')
+  assert.equal(await sample.locator('.picture > .py').evaluate(el => getComputedStyle(el).gridColumn), '1 / -1')
+  await sample.click('#home')
+  for (const [width, height] of [[390, 720], [360, 640], [390, 780]]) {
+    await sample.setViewportSize({ width, height })
+    assert.deepEqual(await sample.evaluate(checkLayout), [])
+    const tone = await sample.locator('[data-number="4"]').boundingBox()
+    assert(tone.y + tone.height + 3 <= height)
+    if (height === 780)
+      assert(await sample.locator('.options > div').evaluateAll(groups => groups.every(g => g.scrollHeight <= g.clientHeight)))
+    for (const key of ['[data-head]:last-child', '[data-final]:last-child']) {
+      await sample.click(key)
+      assert.equal(await sample.getAttribute(key, 'aria-pressed'), 'true')
+      await sample.click(key)
+    }
+    assert.equal(await sample.evaluate(() => scrollY), 0)
+  }
   assert.deepEqual(errors, [])
 
   assert.deepEqual(failures, [])
