@@ -133,12 +133,50 @@ button:focus-visible {
   outline-offset: -5px;
 }
 /* 能点的都像一块积木，有厚度，按下去会陷。 */
-:where(#home, #back, #compare, #mine, #more, .cell, .other, .word, .options button, .choices button, .again button, .letters button, .chars button, .readings button, #others button, button.term, #hint button, .wordpage [data-open]) {
+:where(
+  #home,
+  #back,
+  #compare,
+  #mine,
+  #more,
+  .cell,
+  .other,
+  .word,
+  .options button,
+  .choices button,
+  .again button,
+  .letters button,
+  .chars button,
+  .readings button,
+  #others button,
+  button.term,
+  #hint button,
+  .wordpage [data-open]
+) {
   --side: var(--edge);
   background: var(--paper);
   box-shadow: 0 5px 0 var(--side);
 }
-:where(#home, #back, #compare, #mine, #more, .cell, .other, .word, .options button, .choices button, .again button, .letters button, .chars button, .readings button, #others button, button.term, #hint button, .wordpage [data-open]):active:enabled {
+:where(
+    #home,
+    #back,
+    #compare,
+    #mine,
+    #more,
+    .cell,
+    .other,
+    .word,
+    .options button,
+    .choices button,
+    .again button,
+    .letters button,
+    .chars button,
+    .readings button,
+    #others button,
+    button.term,
+    #hint button,
+    .wordpage [data-open]
+  ):active:enabled {
   translate: 0 4px;
   box-shadow: 0 1px 0 var(--side);
   transition-duration: var(--press);
@@ -228,8 +266,11 @@ header {
   flex: 1;
   min-width: 0;
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: 4px 9px;
 }
 #others button {
   gap: 8px;
@@ -389,6 +430,7 @@ header {
 .home #hint {
   font-size: 32px;
   min-width: 7em;
+  text-align: center;
 }
 
 main {
@@ -519,7 +561,10 @@ main {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template: 'hero words' auto 'hero exps' minmax(0, 1fr) 'rail side' auto / minmax(0, 1.54fr) minmax(0, 1fr);
+  grid-template: 'hero words' auto 'hero exps' minmax(0, 1fr) 'rail side' auto / minmax(0, 1.54fr) minmax(
+      0,
+      1fr
+    );
   gap: calc(var(--gap) + 2px) clamp(18px, 2.8vw, 32px);
 }
 .near {
@@ -559,7 +604,7 @@ main {
   position: relative;
   border: 3px solid var(--grid);
   border-radius: 22px;
-  font: calc(var(--size) * 0.86) / 1 Wen;
+  font: calc(var(--size) * 0.82) / 1 Wen;
 }
 .grid span {
   display: block;
@@ -587,7 +632,7 @@ main {
   align-items: center;
   justify-content: center;
   gap: min(10px, 2cqh);
-  max-height: 100cqh;
+  max-width: 49cqw;
 }
 .picture img {
   display: block;
@@ -596,7 +641,8 @@ main {
   object-fit: contain;
 }
 .picture > .py {
-  font-size: clamp(38px, 17cqh, 60px);
+  font-size: min(17cqh, 10cqw, 60px);
+  min-height: max(56px, 1.65em);
   line-height: 1.1;
   gap: 12px;
   padding: 0 8px;
@@ -664,12 +710,15 @@ main {
   padding-bottom: 5px;
 }
 .word {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-height: clamp(76px, 13dvh, 96px);
   gap: 4px;
   padding: 6px;
   font: 32px/1.38 Wen;
   white-space: nowrap;
+}
+.word:has(ruby:nth-child(4)) svg {
+  display: none;
 }
 .word > span {
   display: flex;
@@ -703,7 +752,7 @@ main {
 .exp {
   display: block;
   min-height: 56px;
-  padding: 0 4px;
+  padding: 15px 4px 0;
   font: 27px/1.95 Wen;
   color: var(--ink);
   text-align: left;
@@ -754,7 +803,7 @@ main {
   gap: clamp(6px, 1.2vw, 16px);
 }
 .cell .py {
-  font-size: clamp(28px, 3.2vw, 38px);
+  font-size: clamp(34px, 3.2vw, 38px);
 }
 .cell.empty {
   background: var(--soft);
@@ -771,7 +820,7 @@ main {
   grid-template: minmax(0, 1fr) / minmax(0, 1.54fr) minmax(0, 1fr);
 }
 .solo {
-  font-size: 88px;
+  font-size: min(19vw, 88px);
   gap: 16px;
 }
 .detail > .solo {
@@ -783,7 +832,7 @@ main {
   grid-area: 1/1;
 }
 .hero.solo .py {
-  font-size: 60px;
+  font-size: min(8vw, 60px);
   gap: 12px;
 }
 @media (min-width: 901px) and (orientation: landscape) {
@@ -844,19 +893,18 @@ main {
 .versus > header {
   position: relative;
   z-index: 2;
+  pointer-events: none;
+  justify-content: flex-end;
 }
 .versus .brand,
 .versus #dock {
   display: none;
 }
-.versus > header {
-  justify-content: flex-end;
-}
 .versus #back {
+  pointer-events: auto;
   order: 3;
 }
-.versus > main,
-.ghost.versus > main {
+.versus > main {
   position: fixed;
   inset: 0;
   gap: 0;
@@ -911,14 +959,15 @@ main {
   grid-area: 1/1;
   flex-direction: column;
   border-radius: 0;
-  padding: 56px 0 108px;
+  margin: 82px auto 110px;
+  width: fit-content;
 }
 .half .py {
-  font-size: min(15cqw, 13cqh);
+  font-size: min(12cqw, 11cqh);
   line-height: 1.15;
 }
 .half .big {
-  font: min(48cqw, 40cqh) / 1.12 Wen;
+  font: min(48cqw, 36cqh) / 1.12 Wen;
 }
 .half .name {
   font: min(9cqw, 6.6cqh) / 1.4 Wen;
@@ -1211,22 +1260,16 @@ dialog h2 {
   z-index: 2;
   pointer-events: none;
 }
-.ghost > * {
+.ghost > main {
   width: 100%;
   height: 100% !important;
   min-height: 0 !important;
   margin: 0 !important;
 }
-.ghost.home > main {
-  height: 100% !important;
-}
 .ghost.inside {
   position: absolute;
+  grid-area: auto;
   z-index: 1;
-}
-.ghost.inside > * {
-  width: auto;
-  height: auto !important;
 }
 .ghost.inside.card,
 .ghost.inside .hero {
@@ -1249,6 +1292,20 @@ dialog h2 {
   will-change: transform;
 }
 
+#mine.playing {
+  background: var(--sun);
+  color: var(--on-sun);
+}
+@media (min-width: 901px) and (orientation: landscape) {
+  .board .tone {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .result:has(#mine:not([hidden])) .board .cell {
+    flex-direction: column;
+    gap: 0;
+  }
+}
 /* 平板竖屏和手机：从上到下一列，话筒在底下中间。 */
 @media (max-width: 900px), (orientation: portrait) {
   .result > main {
@@ -1281,6 +1338,21 @@ dialog h2 {
   .grid {
     --size: min(100cqh - 28px, 52cqw);
   }
+  .home > main {
+    padding-top: 34px;
+  }
+  .board .cell,
+  .options:last-child button {
+    flex-direction: column;
+    gap: 0;
+  }
+  .board .tone,
+  .options .tone {
+    height: 24px;
+  }
+  .detail rt {
+    font-size: max(16px, 0.5em);
+  }
   .builder {
     grid-template: minmax(0, 23fr) minmax(0, 40fr) clamp(62px, 9dvh, 104px) / minmax(0, 1fr);
   }
@@ -1293,13 +1365,31 @@ dialog h2 {
     background: var(--bg);
   }
   .half > [data-say] {
-    padding: 12px 0;
+    margin: auto;
   }
   .half .big {
     font-size: min(56cqw, 48cqh);
   }
   .more > main {
     grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
+  }
+}
+@media (min-width: 601px) and (orientation: portrait) {
+  .picture img,
+  .picture:has(.readings) img {
+    width: 149px;
+  }
+  .result > main {
+    row-gap: 14px;
+  }
+  .detail {
+    row-gap: 16px;
+  }
+  .picture:has(.readings) {
+    gap: 4px;
+  }
+  .picture:has(.readings) > .py {
+    font-size: 38px;
   }
 }
 @media (max-width: 600px) {
@@ -1311,6 +1401,9 @@ dialog h2 {
   .brand {
     font-size: 21px;
   }
+  .home {
+    --header: 70px;
+  }
   .home .brand {
     display: none;
   }
@@ -1319,31 +1412,34 @@ dialog h2 {
     font-size: 20px;
     padding: 0 14px;
   }
-  /* 候选排在话筒上面，盖住四声。 */
+  header:has(#others:not(:empty)) :is(.brand, #status) {
+    display: none;
+  }
   #others:not(:empty) {
-    position: fixed;
-    z-index: 3;
-    inset: auto 0 calc(var(--bar) - 2px);
-    padding: 8px var(--gutter) 10px;
     gap: 6px;
-    background: var(--bg);
+    padding-block: 2px 7px;
   }
   #others button {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     padding: 0 4px;
-    gap: 4px;
+    flex-direction: column;
+    gap: 0;
     font-size: 28px;
-    min-height: 62px;
+    min-height: 56px;
   }
   #others .py {
-    font-size: 20px;
+    font-size: 17px;
   }
   .home #hint {
     font-size: 26px;
   }
   .home #dock {
-    padding-right: 24px;
-    gap: 16px;
+    --diameter: 56px;
+    inset-block-start: 8px;
+    height: 56px;
+    box-shadow: 0 3px 0 var(--edge);
+    gap: 14px;
+    padding: 0 14px 0 4px;
   }
   #dock {
     column-gap: 14px;
@@ -1360,34 +1456,33 @@ dialog h2 {
     white-space: normal;
   }
   .home > main {
-    padding: 34px 0 calc(12px + var(--safe));
-    min-height: 600px;
+    padding: 0 0 calc(6px + var(--safe));
+    min-height: calc(710px + var(--safe));
+    grid-template-rows: minmax(0, 1fr);
   }
   .options {
-    gap: 2px;
+    gap: 0;
   }
   .options h2 {
-    font-size: 17px;
+    font: 16px/18px Wen;
   }
   .options > div,
   .options:nth-child(2) > div {
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 8px 5px;
+    gap: 5px;
   }
   .builder {
-    grid-template-rows: minmax(0, 4fr) minmax(0, 6fr) 64px;
+    gap: 6px;
+    grid-template-rows: minmax(257px, 4fr) minmax(379px, 6fr) 56px;
   }
   .options:last-child > div {
     gap: 8px;
   }
   .options button {
     font-size: 25px;
+    box-shadow: 0 3px 0 var(--side);
     border-radius: 14px;
-    min-height: 0;
     gap: 5px;
-  }
-  .options button[data-final]:is([data-final='iang'], [data-final='iong'], [data-final='uang']) {
-    font-size: 21px;
   }
   .options [data-head=''] {
     font-size: 15px;
@@ -1402,9 +1497,7 @@ dialog h2 {
     flex-direction: column;
     gap: 0;
   }
-  .options:last-child button {
-    font-size: 21px;
-  }
+
   .result > main {
     min-height: 510px;
     padding-bottom: 0;
@@ -1418,16 +1511,38 @@ dialog h2 {
     border-width: 2px;
     border-radius: 16px;
   }
+  .picture > .py {
+    font-size: min(9cqw, 22cqh);
+    gap: 4px;
+    padding: 0;
+  }
   .picture > .py svg {
     width: 24px;
   }
+  .picture:has(.readings) img {
+    width: 56px;
+  }
+  .picture:has(.readings) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: center;
+    gap: 1px;
+  }
+  .picture:has(.readings) > .py {
+    font-size: 26px;
+  }
+  .readings {
+    grid-column: 1/-1;
+    gap: 4px;
+  }
+  .picture:has(.readings):not(:has(img)) > .py {
+    grid-column: 1/-1;
+  }
   .readings button {
-    font-size: 22px;
-    padding: 0 10px;
+    font-size: 18px;
+    padding: 0 5px;
   }
-  .picture:has(.readings) button:has(img) {
-    display: none;
-  }
+
   .letters button,
   #more {
     height: 58px;
@@ -1443,9 +1558,13 @@ dialog h2 {
     padding: 4px;
   }
   .word svg {
-    width: 15px;
+    display: none;
+  }
+  .detail rt {
+    font-size: 14px;
   }
   .exps {
+    height: 142px;
     font-size: 22px;
   }
   .exp {
@@ -1476,16 +1595,12 @@ dialog h2 {
     gap: 8px;
   }
   .cell .py {
-    font-size: 22px;
     line-height: 1.2;
   }
-  .half .guide {
-    left: 12px;
-    font-size: 17px;
-    padding: 6px 10px;
-  }
-  .again button {
-    padding: 0 14px;
+
+  .again :is(button, #compare) {
+    padding: 0 8px;
+    font-size: 20px;
   }
   .shelf,
   .story {
@@ -1497,9 +1612,7 @@ dialog h2 {
   .tabs {
     gap: 8px;
   }
-  .tabs .py {
-    font-size: 25px;
-  }
+
   .chars {
     grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
     gap: 12px 8px;
@@ -1546,6 +1659,51 @@ dialog h2 {
   }
   .wordpage .exp {
     font-size: 23px;
+  }
+  .home #hint:has(button) {
+    font-size: 19px;
+  }
+  .home #hint button {
+    margin-right: 0;
+    padding: 0 8px;
+  }
+  .options button[data-final] {
+    font-size: 21px;
+  }
+  .options button[data-final]:is([data-final='iang'], [data-final='iong'], [data-final='uang']) {
+    font-size: 18px;
+  }
+  .tabs .py,
+  .cell .py,
+  .options:last-child button {
+    font-size: 20px;
+  }
+  .half > [data-say] {
+    width: 54%;
+  }
+  .half .py {
+    font-size: min(9vw, 11cqh);
+  }
+  .half .guide {
+    font-size: 17px;
+    left: 6px;
+    padding: 4px;
+  }
+  .versus #back {
+    padding: 0 6px;
+    font-size: 17px;
+  }
+}
+@media (max-width: 382px) {
+  .options > div,
+  .options:nth-child(2) > div {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .home > main {
+    min-height: 838px;
+  }
+  .builder {
+    grid-template-rows: minmax(322px, 5fr) minmax(446px, 7fr) 56px;
   }
 }
 /* 减少动态效果：不移动、不缩放，只留很短的淡入和变色。 */

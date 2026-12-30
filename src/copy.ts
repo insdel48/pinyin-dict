@@ -1,7 +1,6 @@
 export const copy = {
   title: '拼音小字典',
   home: '回首页',
-  spell: '自己拼',
   mic: '读拼音',
   prompt: '点一下，读拼音',
   listening: '我在听',

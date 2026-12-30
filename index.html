@@ -43,7 +43,7 @@
   </head>
   <body>
     <script>
-      if (!location.hash.slice(2)) document.body.className = 'home'
+      if (!location.hash.slice(2) || location.hash === '#/spell') document.body.className = 'home'
     </script>
     <header>
       <span class="brand">{{title}}</span><button id="back" hidden></button><span id="status" role="status"></span>

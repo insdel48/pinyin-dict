@@ -53,7 +53,10 @@ async function rush(page, taps) {
       if (old.length > 4) bad.add('旧画面堆积')
       for (const g of old) if (!g.inert) bad.add('旧画面能点')
       const seen = (el) => Number(getComputedStyle(el).opacity) > 0.15
-      if ([...document.querySelectorAll('body > .ghost:not(.flyer)')].some(seen) && [...document.querySelectorAll('body > main > *')].some(seen))
+      if (
+        [...document.querySelectorAll('body > .ghost:not(.flyer)')].some(seen) &&
+        [...document.querySelectorAll('body > main > *')].some(seen)
+      )
         bad.add('新旧画面叠在一起')
       if (window.watching) requestAnimationFrame(frame)
     }
@@ -84,26 +87,48 @@ const listenToPlays = (page) =>
   })
 try {
   const page = await open()
+  // 按下时键帽下沉，松开后回到原位。
+  const button = page.locator('[data-head="sh"]')
+  const start = await button.boundingBox()
+  await button.hover()
+  await page.mouse.down()
+  await page.waitForFunction(
+    (y) => document.querySelector('[data-head="sh"]').getBoundingClientRect().y === y + 4,
+    start.y,
+  )
+  await page.mouse.move(1, 1)
+  await page.mouse.up()
+  await page.waitForFunction(
+    (y) => document.querySelector('[data-head="sh"]').getBoundingClientRect().y === y,
+    start.y,
+  )
   // 孩子会连点。
   assert.deepEqual(
     await rush(page, [
-      ['#examples [data-letter="十"]', 60],
+      ['[data-head="sh"]', 30],
+      ['[data-final="i"]', 30],
+      ['[data-number="2"]', 60],
       ['.cell[data-key="shi1"]', 50],
       ['.cell[data-key="shi4"]', 70],
       ['[data-char="市"]', 40],
       ['[data-char="事"]', 30],
-      ['.cell[data-key="si4"]', 60],
+      ['.other[data-open="si4"]', 60],
       ['#home', 80],
-      ['#spell', 50],
       ['[data-head="sh"]', 30],
       ['[data-final="i"]', 30],
       ['[data-number="4"]', 40],
       ['#home', 60],
-      ['#examples [data-letter="星"]', 0],
+      ['[data-head="x"]', 30],
+      ['[data-final="ing"]', 30],
+      ['[data-number="1"]', 0],
     ]),
     [],
   )
-  assert.equal(await page.innerText('main .grid'), '星', JSON.stringify(await page.evaluate(() => window.taps)))
+  assert.equal(
+    await page.innerText('main .grid'),
+    '星',
+    JSON.stringify(await page.evaluate(() => window.taps)),
+  )
 
   // 选中框滑到一半再点别处，从看得见的位置接着走。
   const jump = await page.evaluate(async () => {
@@ -180,17 +205,24 @@ try {
   await page.waitForFunction(() => document.querySelector('main .detail .grid')?.innerText === '狮')
   // 页面上的返回也是真的退回去，再按返回不会又进「更多字」。
   await page.goBack()
-  await page.waitForFunction(() => document.body.className !== 'result' || document.querySelector('.grid').innerText !== '狮')
+  await page.waitForFunction(
+    () => document.body.className !== 'result' || document.querySelector('.grid').innerText !== '狮',
+  )
   assert.equal(await page.locator('.shelf').count(), 0)
 
   // 「更多字」里换字，旧的意思在原位淡掉。
-  for (const [width, height] of [[1152, 620], [390, 780]]) {
+  for (const [width, height] of [
+    [1152, 620],
+    [390, 780],
+  ]) {
     await page.setViewportSize({ width, height })
     await page.goto('about:blank')
     await page.goto(url + '#/more/shi4/士')
     await page.waitForSelector('#mic:enabled')
     const [before, after] = await page.evaluate(async () => {
-      await Promise.all(document.getAnimations().map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished))
+      await Promise.all(
+        document.getAnimations().map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished),
+      )
       const boxes = (root) =>
         [root, ...root.querySelectorAll('.grid,.exp,.term')].map((e) => {
           const r = e.getBoundingClientRect()
@@ -203,7 +235,10 @@ try {
       return [old, boxes(document.querySelector('.story.ghost'))]
     })
     // 高度带小数时取整会差一个像素。
-    assert(after.every((r, i) => r.split(',').every((x, j) => Math.abs(x - before[i].split(',')[j]) <= 1)), '更多字换字 ' + width)
+    assert(
+      after.every((r, i) => r.split(',').every((x, j) => Math.abs(x - before[i].split(',')[j]) <= 1)),
+      '更多字换字 ' + width,
+    )
   }
   await page.setViewportSize({ width: 1152, height: 620 })
 
@@ -213,7 +248,10 @@ try {
     slow.on('pageerror', (e) => errors.push(e.message))
     for (const [name, asset] of Object.entries(files))
       await slow.route(asset.url, (r) =>
-        r.fulfill({ path: 'node_modules/.cache/model/' + name, headers: { 'Access-Control-Allow-Origin': '*' } }),
+        r.fulfill({
+          path: 'node_modules/.cache/model/' + name,
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        }),
       )
     let down = true,
       release
@@ -263,15 +301,15 @@ try {
   const on = '#compare[aria-pressed=true]'
   for (const press of [() => page.tap('#compare'), () => page.press('#compare', 'Enter')]) {
     await press()
-    await page.waitForSelector('.cell.playing')
+    await page.waitForSelector('.half .playing')
     await press()
     assert.equal(await page.locator('.playing,' + on).count(), 0)
   }
   await page.evaluate(() => (window.played = []))
   await page.tap('#compare')
-  await page.waitForSelector('.cell.playing')
+  await page.waitForSelector('.half .playing')
   // 正好停在两个音之间。
-  await page.waitForFunction(() => !document.querySelector('.cell.playing'), null, { polling: 5 })
+  await page.waitForFunction(() => !document.querySelector('.half .playing'), null, { polling: 5 })
   await page.evaluate(() => {
     document.querySelector('#compare').click()
     document.querySelector('#compare').click()
@@ -282,25 +320,44 @@ try {
   assert.deepEqual(await page.evaluate(() => window.played), ['syl/shi1.mp3', 'syl/shi1.mp3', 'syl/si1.mp3'])
 
   // 离场的旧画面和原来的位置分毫不差，宽屏、竖屏、手机都一样。
-  for (const [width, height] of [[1152, 620], [800, 1180], [390, 780]]) {
+  for (const [width, height] of [
+    [1152, 620],
+    [800, 1180],
+    [390, 780],
+  ]) {
     await page.setViewportSize({ width, height })
     for (const [hash, go] of [
       ['#/word/shi1-zi5', '.wordpage [data-letter="子"]'],
-      ['#/word/shi1-zi5', '#spell'],
-      ['#/shi1/师', '#spell'],
+      ['#/word/shi1-zi5', '#home'],
+      ['#/shi1/师', '#compare'],
+      ['#/vs/shi1/si/师', '#back'],
       ['#/shi1/师', '#home'],
-      ['#/spell', '#home'],
+      ['#/spell', '[data-number="1"]'],
       ['#/shi1/师', '#more'],
       ['#/more/shi4/士', '#back'],
       ['#/more/shi4/士', '#home'],
     ]) {
       await page.goto('about:blank')
       await page.goto(url + hash)
-      await page.waitForSelector('#mic:enabled')
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished)))
+      await page.waitForSelector('#mic:enabled', { state: hash.startsWith('#/vs') ? 'attached' : 'visible' })
+      if (hash === '#/spell') {
+        await page.tap('[data-head="sh"]')
+        await page.tap('[data-final="i"]')
+      }
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished),
+        ),
+      )
       const [before, after] = await page.evaluate((go) => {
         const boxes = (root) =>
-          [...root.querySelectorAll('.card,.cell,.grid,.chars button,.term,.word,.exp,[data-open],[data-head],[data-final]')].map((e) => {
+          [
+            ...root.querySelectorAll(
+              '.card,.cell,.grid,.chars button,.term,.word,.exp,[data-open],[data-head],[data-final],[data-number],.half,.guide,[data-say],#compare',
+            ),
+          ].map((e) => {
             const r = e.getBoundingClientRect()
             return [r.x, r.y, r.width, r.height].map(Math.round).join()
           })
@@ -317,13 +374,16 @@ try {
   await listenToPlays(page)
 
   // 字飞到一半改窗口大小，落点那个字要露出来。
-  await page.tap('#home')
+  await page.goto(url + '#/word/shi1-zi5')
   await page.waitForFunction(() => !document.querySelector('.ghost'))
   const landed = await page.evaluate(async () => {
-    document.querySelector('#examples [data-letter="十"]').click()
+    document.querySelector('.wordpage [data-letter="狮"]').click()
     window.dispatchEvent(new Event('resize'))
     await new Promise(requestAnimationFrame)
-    document.querySelector('main .detail').getAnimations().forEach((a) => a.finish())
+    document
+      .querySelector('main .detail')
+      .getAnimations()
+      .forEach((a) => a.finish())
     return getComputedStyle(document.querySelector('main .grid span')).opacity
   })
   assert.equal(landed, '1')
@@ -364,9 +424,13 @@ try {
     await mic.tap('#mic')
     await mic.waitForSelector('.listening')
     const gap = await mic.evaluate(() => {
-      const m = document.querySelector('#mic'), r = m.getBoundingClientRect()
+      const m = document.querySelector('#mic'),
+        r = m.getBoundingClientRect()
       const swell = 1.02 + Number(getComputedStyle(m).getPropertyValue('--swell'))
-      return document.querySelector('#hint').getBoundingClientRect().top - (r.top + r.height / 2 + r.height * 0.6 * swell)
+      return (
+        document.querySelector('#hint').getBoundingClientRect().left -
+        (r.left + r.width / 2 + r.width * 0.6 * swell)
+      )
     })
     assert(gap >= 0, '光圈压到字 ' + gap)
     await mic.close()
@@ -374,7 +438,7 @@ try {
 
   await page.close()
 
-  // 转屏：正在听、自己拼选到一半、口型图都不打断，词语也不重读，也不放动画。
+  // 转屏：正在听、首页拼到一半、口型图都不打断，词语也不重读，也不放动画。
   const turn = await open({ viewport: { width: 800, height: 1180 } }, '#/shi1')
   const rotate = async () => {
     await turn.setViewportSize({ width: 1180, height: 800 })
@@ -382,25 +446,27 @@ try {
     await turn.waitForTimeout(100)
     assert.equal(await turn.locator('.ghost').count(), 0)
   }
+  await turn.tap('#compare')
   await turn.tap('.guide')
   await turn.waitForSelector('dialog[open]')
   await rotate()
   assert.equal(await turn.locator('dialog[open]').count(), 1)
   await turn.tap('[data-close]')
-  // 点到对比的那一行再变窄，整页要重排；声音接着放，亮着的还亮着。
+  await turn.tap('#back')
+  // 点相似音再变窄，整页要重排；声音接着放，亮着的还亮着。
   await turn.setViewportSize({ width: 1180, height: 800 })
   await listenToPlays(turn)
-  await turn.tap('.cell[data-key="si1"]')
+  await turn.tap('.other[data-open="si1"]')
   await turn.waitForSelector('main .cell.playing[data-key="si1"]')
   await turn.setViewportSize({ width: 590, height: 900 })
-  await turn.waitForSelector('main .tones + .row .cell.playing[data-key="si1"]', { timeout: 300 })
+  await turn.waitForSelector('main .board .cell.playing[data-key="si1"]', { timeout: 300 })
   await turn.waitForSelector('main .tone .playing', { state: 'attached', timeout: 300 })
   assert.deepEqual(await turn.evaluate(() => window.played), ['syl/si1.mp3'])
   await turn.tap('#mic')
   await turn.waitForSelector('.listening')
   await rotate()
   assert.equal(await turn.locator('.listening,.thinking').count(), 1)
-  await turn.tap('#spell')
+  await turn.tap('#home')
   await turn.tap('[data-head="sh"]')
   await rotate()
   assert.equal(await turn.locator('.chosen[data-head="sh"]').count(), 1)
@@ -431,22 +497,27 @@ try {
     const look = () => {
       for (const a of document.getAnimations())
         for (const f of a.effect.getKeyframes())
-          for (const k of ['transform', 'scale', 'translate', 'rotate']) if (f[k] && f[k] !== 'none') seen.add(k)
+          for (const k of ['transform', 'scale', 'translate', 'rotate'])
+            if (f[k] && f[k] !== 'none') seen.add(k)
     }
     for (const s of [
-      '#examples [data-letter="十"]',
+      '[data-head="sh"]',
+      '[data-final="i"]',
+      '[data-number="2"]',
       '.cell[data-key="shi4"]',
       '[data-char="市"]',
       '.words [data-term]',
       '#more',
       '.chars button:nth-child(6)',
       '#back',
+      '#compare',
       '.guide',
       '.choices button:not(.chosen)',
       '[data-close]',
-      '#spell',
-      '[data-head="sh"]',
+      '#back',
       '#home',
+      '[data-head="sh"]',
+      '[data-final="en"]',
     ]) {
       document.querySelector(s).click()
       look()
