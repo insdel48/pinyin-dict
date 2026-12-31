@@ -344,12 +344,11 @@ try {
         await page.tap('[data-head="sh"]')
         await page.tap('[data-final="i"]')
       }
-      await page.evaluate(() =>
-        Promise.all(
-          document
-            .getAnimations()
-            .map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished),
-        ),
+      // 过渡会被新的过渡顶掉，不能等某一个结束，要等全都停下。
+      await page.waitForFunction(() =>
+        document
+          .getAnimations()
+          .every((a) => a.effect.getComputedTiming().endTime === Infinity || a.playState === 'finished'),
       )
       const [before, after] = await page.evaluate((go) => {
         const boxes = (root) =>
