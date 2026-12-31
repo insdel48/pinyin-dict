@@ -35,6 +35,13 @@ async function open(options = {}, hash = '') {
   await page.waitForSelector('#mic:enabled')
   return page
 }
+// 过渡会被新的过渡顶掉，不能等某一个结束，要等全都停下。
+const still = (page) =>
+  page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.effect.getComputedTiming().endTime === Infinity || a.playState === 'finished'),
+  )
 // 用真实的触摸坐标连点，同时看每一帧：页面不许出现滚动条，旧画面不许点得到、不许堆积。
 async function rush(page, taps) {
   await page.evaluate(() => {
@@ -219,10 +226,8 @@ try {
     await page.goto('about:blank')
     await page.goto(url + '#/more/shi4/士')
     await page.waitForSelector('#mic:enabled')
+    await still(page)
     const [before, after] = await page.evaluate(async () => {
-      await Promise.all(
-        document.getAnimations().map((a) => a.effect.getComputedTiming().endTime === Infinity || a.finished),
-      )
       const boxes = (root) =>
         [root, ...root.querySelectorAll('.grid,.exp,.term')].map((e) => {
           const r = e.getBoundingClientRect()
@@ -344,12 +349,7 @@ try {
         await page.tap('[data-head="sh"]')
         await page.tap('[data-final="i"]')
       }
-      // 过渡会被新的过渡顶掉，不能等某一个结束，要等全都停下。
-      await page.waitForFunction(() =>
-        document
-          .getAnimations()
-          .every((a) => a.effect.getComputedTiming().endTime === Infinity || a.playState === 'finished'),
-      )
+      await still(page)
       const [before, after] = await page.evaluate((go) => {
         const boxes = (root) =>
           [
