@@ -54,8 +54,8 @@ export default defineConfig({
           return html
             .replace('/* app-css */', readFileSync('src/style.css', 'utf8'))
             .replace(
-              /{{(title|home|prompt|preparing)}}/g,
-              (_, key: 'title' | 'home' | 'prompt' | 'preparing') => copy[key],
+              /{{(title|home|prompt|preparing|write)}}/g,
+              (_, key: 'title' | 'home' | 'prompt' | 'preparing' | 'write') => copy[key],
             )
         },
       },

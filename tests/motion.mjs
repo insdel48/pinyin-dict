@@ -3,6 +3,7 @@ import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { files } from './model-cache.mjs'
+import { draw, ten, first, still } from './pen.mjs'
 import { voice } from './voice.mjs'
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = server.resolvedUrls.local[0]
@@ -35,13 +36,6 @@ async function open(options = {}, hash = '') {
   await page.waitForSelector('#mic:enabled')
   return page
 }
-// 过渡会被新的过渡顶掉，不能等某一个结束，要等全都停下。
-const still = (page) =>
-  page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every((a) => a.effect.getComputedTiming().endTime === Infinity || a.playState === 'finished'),
-  )
 // 用真实的触摸坐标连点，同时看每一帧：页面不许出现滚动条，旧画面不许点得到、不许堆积。
 async function rush(page, taps) {
   await page.evaluate(() => {
@@ -94,6 +88,28 @@ const listenToPlays = (page) =>
   })
 try {
   const page = await open()
+  assert.deepEqual(
+    await rush(page, [
+      ['#write', 65],
+      ['#home', 65],
+      ['#write', 65],
+    ]),
+    [],
+  )
+  await still(page)
+  await draw(page, ten)
+  await first(page, '十')
+  assert.deepEqual(
+    await rush(page, [
+      ['.matches button', 80],
+      ['#back', 140],
+      ['[data-clear]', 60],
+      ['#home', 80],
+    ]),
+    [],
+  )
+  await still(page)
+  assert.equal(await page.locator('.ghost,.pad,.matches').count(), 0)
   // 按下时键帽下沉，松开后回到原位。
   const button = page.locator('[data-head="sh"]')
   const start = await button.boundingBox()

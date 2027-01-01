@@ -1,3 +1,4 @@
+import { prepareWriting, writePage } from './write'
 import { connect, firstFetch } from './offline'
 import {
   duration,
@@ -294,7 +295,9 @@ function goHome() {
 }
 const back = $('#back')
 function setHash(path: string, phrase?: Phrase, inner = false) {
-  history.pushState({ phrase, inner }, '', '#/' + path)
+  const writing = (shown === 'write' || !!history.state?.writing) && !!syl(path.split('/')[0])
+  if (writing && shown === 'result') history.replaceState({ writing }, '', '#/' + path)
+  else history.pushState({ phrase, inner, writing, fresh: path === 'write' }, '', '#/' + path)
   render()
 }
 function select(k: string, c = syl(k)?.c[0], phrase?: Phrase) {
@@ -608,15 +611,17 @@ function render(still = false) {
       }
     })
   const mode =
-    page === 'word' && c
-      ? 'phrase'
-      : page === 'more' && syl(c)
-        ? 'more'
-        : page === 'vs' && syl(c) && partners(c).includes(d)
-          ? 'versus'
-          : syl(page)
-            ? 'result'
-            : 'home'
+    page === 'write'
+      ? 'write'
+      : page === 'word' && c
+        ? 'phrase'
+        : page === 'more' && syl(c)
+          ? 'more'
+          : page === 'vs' && syl(c) && partners(c).includes(d)
+            ? 'versus'
+            : syl(page)
+              ? 'result'
+              : 'home'
   const quiet = still
   still ||= !shown
   const turn = shown !== mode
@@ -624,7 +629,9 @@ function render(still = false) {
   clearGhosts()
   if (turn && !still) leave(main, shown)
   const phrase = history.state?.phrase
-  back.hidden = !phrase && mode !== 'more' && mode !== 'versus'
+  back.hidden = !history.state?.writing && !phrase && mode !== 'more' && mode !== 'versus'
+  if (history.state?.writing) back.ariaLabel = copy.write
+  else back.removeAttribute('aria-label')
   back.classList.toggle('py', mode === 'more')
   if (mode === 'more') back.innerHTML = paint(c)
   else back.textContent = mode === 'versus' ? copy.done : (phrase?.word ?? '')
@@ -639,7 +646,11 @@ function render(still = false) {
       if (b.dataset.open === page) b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
   if (!(mode === 'result' && part('.board')) && !(mode === 'more' && part('.shelf'))) window.scrollTo(0, 0)
-  if (mode === 'result') resultPage(page, c, still)
+  if (mode === 'write') {
+    writePage(main, history.state?.fresh)
+    if (history.state?.fresh) history.replaceState({}, '')
+    void prepareWriting()
+  } else if (mode === 'result') resultPage(page, c, still)
   else if (mode === 'more') morePage(c, d, still)
   else if (mode === 'versus') versusPage(c, d, e)
   else if (mode === 'phrase') wordPage(spoken(c), quiet)
@@ -815,7 +826,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('click', (e) => {
   const at = e.target as Element
   // 首页那一整条都能点，不只是小话筒。
-  const b = at.closest('button') ?? (shown === 'home' && at.closest('#dock') ? mic : null)
+  const b = at.closest('button') ?? (shown === 'home' && at.closest('#speak') ? mic : null)
   if (!b || b.disabled) return
   const halt = b === compare && b.ariaPressed === 'true'
   silence()
@@ -834,7 +845,9 @@ document.addEventListener('click', (e) => {
     setHash('more/' + key + '/' + char, history.state?.phrase, true)
     const landing = part('.grid span')
     if (from && landing) fly(landing, from)
-  } else if (b === back) {
+  } else if (b.id === 'write') setHash('write')
+  else if (b === back && history.state?.writing) history.back()
+  else if (b === back) {
     const from = part('.grid span')?.getBoundingClientRect(),
       letter = char
     setHash(history.state.phrase.path)
@@ -929,7 +942,10 @@ function network() {
 window.onoffline = network
 window.ononline = () => {
   network()
-  if (dict) void loadGlossary()
+  if (dict) {
+    void loadGlossary()
+    void prepareWriting()
+  }
 }
 // 淡出以后腾出位置。
 status.ontransitionend = () => {
@@ -951,6 +967,7 @@ async function init() {
       bases = new Set(Object.keys(dict.syllables).map(base))
       words = wordIndex(dict)
       render()
+      requestAnimationFrame(() => requestAnimationFrame(() => void prepareWriting()))
     }
     await load(
       (p, downloading) => {

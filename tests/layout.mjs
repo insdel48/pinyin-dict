@@ -1,12 +1,15 @@
 // 每个字的字页和「更多字」都看一遍。
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { files } from './model-cache.mjs'
+import { draw, lion, ten, scribble, first, still } from './pen.mjs'
 import { preview } from 'vite'
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
 try {
   const url = server.resolvedUrls.local[0]
+  await checkWriting(browser, url)
   await checkEntries(browser, url)
   await checkMore(browser, url)
   console.log('每个字的字页和「更多字」都放得下')
@@ -220,4 +223,156 @@ async function checkMore(browser, url) {
       await page.close()
     }),
   )
+}
+
+async function checkWriting(browser, url) {
+  const page = await browser.newPage({ serviceWorkers: 'block', hasTouch: true })
+  for (const [name, asset] of Object.entries(files))
+    await page.route(asset.url, (r) =>
+      r.fulfill({
+        path: 'node_modules/.cache/model/' + name,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      }),
+    )
+  let release
+  const gate = new Promise((resolve) => (release = resolve))
+  await page.route('**/data/strokes.bin', async (r) => {
+    await gate
+    await r.continue()
+  })
+  await page.goto(url)
+  await page.waitForSelector('#mic:enabled')
+  const speak = await page.locator('#speak').boundingBox()
+  const write = await page.locator('#write').boundingBox()
+  await page.mouse.click((speak.x + speak.width + write.x) / 2, speak.y + speak.height / 2)
+  assert.equal(await page.locator('body').getAttribute('class'), 'home')
+  await page.click('#write')
+  await still(page)
+  // 字库还在路上就能写。第二个触点移动时只记录第一根手指。
+  const cdp = await page.context().newCDPSession(page)
+  const box = await page.locator('.pad').boundingBox()
+  const finger = (id, x, y, radius = 6) => ({
+    id,
+    x: box.x + x * box.width,
+    y: box.y + y * box.height,
+    radiusX: radius,
+    radiusY: radius,
+  })
+  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await touch('touchStart', finger(1, 0.15, 0.44))
+  await touch('touchStart', finger(1, 0.15, 0.44), finger(2, 0.2, 0.75, 40))
+  await touch('touchMove', finger(1, 0.85, 0.44), finger(2, 0.7, 0.75, 40))
+  await touch('touchEnd')
+  await draw(page, ten.slice(1))
+  assert.equal(await page.locator('polyline').count(), 2)
+  release()
+  await first(page, '十')
+  // 手掌先压住不放，第二根手指仍能写。反向写横和竖，避免只测顺笔。
+  await page.click('[data-clear]')
+  const palm = finger(1, 0.2, 0.75, 40)
+  await touch('touchStart', palm)
+  assert.equal(await page.locator('polyline').count(), 0)
+  await touch('touchStart', palm, finger(2, 0.85, 0.44))
+  await touch('touchMove', palm, finger(2, 0.15, 0.44))
+  assert.equal(await page.locator('polyline').count(), 1)
+  await touch('touchEnd')
+  await draw(page, [ten[1].slice().reverse()])
+  await first(page, '十')
+  await page.setViewportSize({ width: 800, height: 1180 })
+  await first(page, '十')
+  assert.equal(await page.locator('polyline').count(), 2)
+  await page.click('#home')
+  for (const [width, height] of [
+    [1152, 720],
+    [1152, 620],
+    [800, 1180],
+    [390, 780],
+    [360, 640],
+    [720, 1152],
+    [390, 844],
+    [390, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme })
+      const save = async (name) => {
+        await still(page)
+        if (
+          process.argv[2] &&
+          ((colorScheme === 'light' && ![844, 1152].includes(height) && !(width === 390 && height === 720)) ||
+            (width === 1152 && height === 720) ||
+            (width === 390 && height === 780))
+        )
+          await page.screenshot({
+            path: process.argv[2] + '/' + width + 'x' + height + '-' + colorScheme + '-' + name + '.png',
+          })
+      }
+      await save('首页')
+      const a = await page.locator('#speak').boundingBox(),
+        b = await page.locator('#write').boundingBox()
+      assert(
+        a.height === b.height &&
+          a.height >= 56 &&
+          a.x >= 0 &&
+          a.x + a.width < b.x &&
+          Math.abs(a.x + b.x + b.width - width) < 1,
+      )
+      assert(
+        await page.evaluate(() =>
+          ['#hint', '#write', '#speak'].every((s) => {
+            const el = document.querySelector(s)
+            return el.scrollWidth <= el.clientWidth + 1
+          }),
+        ),
+      )
+      await page.click('#write')
+      await save('空白')
+      assert((await page.isDisabled('[data-undo]')) && (await page.isDisabled('[data-clear]')))
+      const pad = await page.locator('.pad').boundingBox()
+      assert(Math.abs(pad.width - pad.height) < 1)
+      const tools = await page.locator('.writing div').boundingBox()
+      assert(Math.abs(tools.x - pad.x) < 1 && Math.abs(tools.width - pad.width) < 1)
+      await draw(page, lion.slice(0, 5))
+      await page.waitForSelector('.matches [data-letter="狮"]')
+      await save('半字')
+      await draw(page, lion.slice(5))
+      await first(page, '狮')
+      await save('狮')
+      if (height > width) {
+        const top = await page.locator('.matches button:first-child').boundingBox()
+        const glyph = await page.locator('.matches button:first-child span:last-child').boundingBox()
+        assert(top.y + top.height - glyph.y - glyph.height >= 4, '首选字底部要留出空隙')
+      }
+      const list = await page.locator('.matches').boundingBox()
+      assert(width > height ? list.x >= pad.x + pad.width : list.y >= pad.y + pad.height)
+      assert.deepEqual(
+        await page.evaluate(() =>
+          [...document.querySelectorAll('body > main button,#home')]
+            .filter((el) => {
+              const r = el.getBoundingClientRect()
+              return (
+                r.width < 56 ||
+                r.height < 56 ||
+                r.x < 0 ||
+                r.y < 0 ||
+                r.bottom > innerHeight ||
+                r.right > innerWidth ||
+                el.scrollWidth > el.clientWidth + 1 ||
+                el.scrollHeight > el.clientHeight + 1
+              )
+            })
+            .map((el) => el.innerText),
+        ),
+        [],
+        width + 'x' + height,
+      )
+      await page.click('[data-clear]')
+      await draw(page, scribble)
+      await page.waitForFunction(() => document.querySelector('.matches').textContent === '没找到，重写试试')
+      await save('没找到')
+      await page.click('#home')
+    }
+  }
+  await page.close()
+  console.log('写一写：延迟加载、双指、转屏、八种尺寸深浅色通过')
 }
