@@ -119,6 +119,10 @@ def check(data,words,partial=False):
     require(data==build() and words==glossary(data),'请重新生成 dict.json 和 words.json')
     for s,c,want,got in failures():
         require(False,s,c,'应读',want,'标成了',got)
+    if not partial:
+        sys.path.insert(0, str(HERE.parents[1]))
+        from tools.tts.data import synced
+        require(synced(), '解释或注音已变，请用 tools/tts/data.py 重建 speech.bin')
     return errors
 
 if __name__=='__main__':

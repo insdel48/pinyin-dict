@@ -1,0 +1,9 @@
+[package]
+name = "prepare"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+zh_frontend = { path = "../../../.work/zh_frontend", features = ["neural-yomi"] }
+jieba-rs = { version = "0.12", default-features = false }
+miniz_oxide = "0.9"
+[workspace]

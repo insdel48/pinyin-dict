@@ -1,4 +1,4 @@
-"""本机生成并核对字典配音。--shard 从 1 开始，--limit 对两类音频分别计数。"""
+"""本机生成并核对词语配音。--shard 从 1 开始。"""
 import argparse
 import fcntl
 import hashlib
@@ -17,42 +17,25 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORK = HERE / ".work"
 sys.path.insert(0, str(HERE / ".deps"))
-STYLES = {
-    "word": "请用标准普通话，像亲切的语文老师带小朋友读词语，吐字清晰，声调准确，语速适中。",
-    "exp": "用温柔生动的普通话，像给一年级小朋友讲故事一样，语速略慢，停顿自然。",
-}
-
+STYLE = "请用标准普通话，像亲切的语文老师带小朋友读词语，吐字清晰，声调准确，语速适中。"
 
 def word_key(word, pinyin):
     return word + "-" + pinyin.strip().replace(" ", "-")
 
 
-def exp_key(char, key, text):
-    digest = 14695981039346656037
-    for byte in text.encode("utf8"):
-        digest = (digest ^ byte) * 1099511628211 % (1 << 64)
-    return f"{char}-{key}-{digest:016x}"
-
-
-def jobs(data, words={}):
-    groups = {"word": {}, "exp": {}}
-    for ident, entry in data["entries"].items():
-        char, key = ident.split("|")
-        groups["exp"][exp_key(char, key, entry["e"])] = (entry["e"], entry.get("ep"))
+def jobs(data):
+    words = {}
+    for entry in data["entries"].values():
         for word, pinyin in entry["w"]:
-            if len(word) == 1:
-                continue
-            groups["word"][word_key(word, pinyin)] = (word, pinyin)
-    for ident, (text, reading) in words.items():
-        word, pinyin = ident.split("|")
-        groups["exp"][exp_key(word, pinyin.replace(" ", "-"), text)] = (text, reading)
-    return groups
+            if len(word) > 1:
+                words[word_key(word, pinyin)] = (word, pinyin)
+    return words
 
 
-def longest(kind, text):
+def longest(text):
     """正常读完最多要几秒。超过的多半夹了杂音或停顿。"""
     n = len(re.findall("[一-鿿]", text))
-    return 0.35 * n + 1 if kind == "word" else 0.45 * n + 2
+    return 0.35 * n + 1
 
 
 # 只改变合成器输入，文件名和校对仍以字典为准。
@@ -66,31 +49,6 @@ READ_AS = {
     "狗刨": "狗袍。",
     "歇歇": "歇歇。",
 }
-
-
-def narration(text, attempt=0):
-    if attempt % 2 == 0:
-        text = re.sub(r"一点儿(?=[一-鿿])", "一点儿，", text)
-    return (READ_AS.get(text, text)
-            .replace("热情周到地", "热情、周到地")
-            .replace("声音低沉响亮", "声音低沉、响亮")
-            .replace("嘴里直想吐", "嘴里，直想吐")
-            .replace("骨碌碌地", "咕路路地")
-            .replace("比如知、吃、诗", "比如，知，吃，诗")
-            .replace("黑乎乎、黏糊糊", "黑乎乎、黏湖湖")
-            .replace("嘀嘀声", "笛笛声")
-            .replace("叫琅琅上口", "叫，狼狼上口")
-            .replace("白花花的长胡子", "白花花的常胡子")
-            .replace("小雨轻轻落下", "小雨，轻轻落下")
-            .replace("轮到或开始", "轮到，或开始")
-            .replace("怎么拽也", "怎么拽，也")
-            .replace("从小小的一条缝里", "从，小小的，一条缝里")
-            .replace("六一登台", "六一，登台")
-            .replace("电影院的大银幕上", "电影院的，大银幕上，")
-            .replace("大银幕", "大银木")
-            .replace("以前量米", "以前，良米")
-            .replace("量农田大小", "良农田大小")
-            .replace("闷闷的像要", "闷闷的，像要"))
 
 
 @lru_cache(maxsize=None)
@@ -164,20 +122,20 @@ def checkpoint(changes, progress, state):
         save(progress, state)
 
 
-def generate(tts, asr, kind, text, expected, dest, scratch):
+def generate(tts, asr, text, expected, dest, scratch):
     import numpy as np
     from mlx_audio.audio_io import write
 
     log = []
     for attempt in range(5):
         chunks = []
-        for part in tts.generate(text=narration(text, attempt), voice="Serena", instruct=STYLES[kind],
+        for part in tts.generate(text=READ_AS.get(text, text), voice="Serena", instruct=STYLE,
                                  lang_code="chinese", verbose=False,
                                  # 模型偶尔停不下来，读到允许的最长时间就截住。
-                                 max_tokens=int(12.5 * longest(kind, text)) + 8):
+                                 max_tokens=int(12.5 * longest(text)) + 8):
             chunks.append(np.array(part.audio).reshape(-1))
             rate = part.sample_rate
-        if not chunks or sum(map(len, chunks)) > rate * longest(kind, text):
+        if not chunks or sum(map(len, chunks)) > rate * longest(text):
             log.append("无声或过长")
             continue
         wav = scratch / "raw.wav"
@@ -297,20 +255,19 @@ def main():
     folder = ROOT / ("tests/fixtures" if args.sample else "public")
     source = args.dict or folder / ("dict.json" if args.sample else "data/dict.json")
     todo = []
-    words = source.with_name("words.json")
-    words = json.loads(words.read_text()) if words.exists() else {}
-    for kind, items in jobs(json.loads(source.read_text()), words).items():
-        names = list(items)[i-1::n]
-        if args.only_missing:
-            names = [name for name in names if not (folder / "audio" / kind / (name + ".mp3")).exists()]
-        for name in names[:args.limit]:
-            dest = folder / "audio" / kind / (name + ".mp3")
-            if not dest.exists():
-                todo.append((kind, *items[name], dest))
+    items = jobs(json.loads(source.read_text()))
+    names = list(items)[i-1::n]
+    folder_audio = folder / "audio/word"
+    if args.only_missing:
+        names = [name for name in names if not (folder_audio / (name + ".mp3")).exists()]
+    for name in names[:args.limit]:
+        dest = folder_audio / (name + ".mp3")
+        if not dest.exists():
+            todo.append((*items[name], dest))
     # 以前没录成的排在最后，先把没试过的录完。
     path = HERE / "failed.json"
     failed = json.loads(path.read_text()) if path.exists() else {}
-    todo.sort(key=lambda job: str(job[3].relative_to(ROOT)) in failed)
+    todo.sort(key=lambda job: str(job[2].relative_to(ROOT)) in failed)
     print(f"{args.shard} 待生成 {len(todo)} 条", flush=True)
     if not todo:
         return
@@ -318,14 +275,13 @@ def main():
         WORK.mkdir(exist_ok=True)
         changes = {}
         with tempfile.TemporaryDirectory(dir=WORK) as tmp:
-            for kind, text, expected, dest in todo:
-                if kind == "word":
-                    said = join(expected, dest, Path(tmp))
-                    if said:
-                        changes[str(dest.relative_to(ROOT))] = []
-                        print(text, *said, flush=True)
-                    else:
-                        print(text, "缺少对应音节，跳过", flush=True)
+            for text, expected, dest in todo:
+                said = join(expected, dest, Path(tmp))
+                if said:
+                    changes[str(dest.relative_to(ROOT))] = []
+                    print(text, *said, flush=True)
+                else:
+                    print(text, "缺少对应音节，跳过", flush=True)
         checkpoint(changes, WORK / f"join-{folder.name}-{i}-{n}.json", dict(joined=len(changes)))
         return
     start = time.monotonic()
@@ -341,12 +297,12 @@ def main():
     changes, state = {}, dict(total=len(todo), completed=0, passed=0)
     with tempfile.TemporaryDirectory(dir=WORK) as tmp:
         try:
-            for count, (kind, text, expected, dest) in enumerate(todo, 1):
+            for count, (text, expected, dest) in enumerate(todo, 1):
                 start = time.monotonic()
-                ok, log = generate(tts, asr, kind, text, expected, dest, Path(tmp))
+                ok, log = generate(tts, asr, text, expected, dest, Path(tmp))
                 changes[str(dest.relative_to(ROOT))] = [] if ok else log
                 state.update(completed=count, passed=state["passed"] + int(ok))
-                print(f"{count}/{len(todo)} {kind} {text} {time.monotonic()-start:.2f}s "
+                print(f"{count}/{len(todo)} {text} {time.monotonic()-start:.2f}s "
                       f"{'通过' if ok else '失败'} {log}", flush=True)
                 if count % 50 == 0 or not ok:
                     checkpoint(changes, progress, state)

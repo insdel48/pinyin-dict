@@ -6,3 +6,4 @@ tools/voice/.work/
 tools/voice/__pycache__/
 public/data/audio.json
 tools/voice/failed.json
+/.work/

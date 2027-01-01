@@ -4,7 +4,7 @@ const shellCache = (name) => /^pinyin-[a-f0-9]{16}$/.test(name)
 const mediaName = 'pinyin-media'
 const startup = 'pinyin-startup'
 const optional = (path) => /^(audio\/syl|pics)\//.test(path)
-const media = (path) => optional(path) || /^audio\/(word|exp)\//.test(path)
+const media = (path) => optional(path) || /^audio\/word\//.test(path)
 const pathOf = (req) =>
   decodeURI(new URL(req.url).pathname.slice(new URL(scope).pathname.length)).normalize()
 async function manifest(cache) {
@@ -20,7 +20,7 @@ async function install() {
   const previous = old ? await manifest(old) : {}
   const shared = names.includes(startup) && (await caches.open(startup))
   const files = Object.keys(assets).filter((p) =>
-    /^(index\.html|assets\/.+\.(?:m?js|css|wasm|onnx)|fonts\/.+\.woff2|data\/(?:dict|audio|words)\.json|icon[^/]*\.(?:png|svg)|manifest\.webmanifest)$/.test(
+    /^(index\.html|assets\/.+\.(?:m?js|css|wasm|onnx)|fonts\/.+\.woff2|data\/(?:(?:dict|audio|words)\.json|speech\.bin)|icon[^/]*\.(?:png|svg)|manifest\.webmanifest)$/.test(
       p,
     ),
   )

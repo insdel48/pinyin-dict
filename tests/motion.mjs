@@ -1,3 +1,4 @@
+import { still } from './still.mjs'
 // 动效的规矩：能打断、不残留、不移动版面、正在读的看得见、减少动态效果时不移动。
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
@@ -35,13 +36,6 @@ async function open(options = {}, hash = '') {
   await page.waitForSelector('#mic:enabled')
   return page
 }
-// 过渡会被新的过渡顶掉，不能等某一个结束，要等全都停下。
-const still = (page) =>
-  page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every((a) => a.effect.getComputedTiming().endTime === Infinity || a.playState === 'finished'),
-  )
 // 用真实的触摸坐标连点，同时看每一帧：页面不许出现滚动条，旧画面不许点得到、不许堆积。
 async function rush(page, taps) {
   await page.evaluate(() => {

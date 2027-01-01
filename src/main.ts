@@ -1,3 +1,4 @@
+import { warmVoice } from './tts'
 import { connect, firstFetch } from './offline'
 import {
   duration,
@@ -21,7 +22,6 @@ import {
   wordIndex,
   matchWords,
   wordKey,
-  expKey,
   glossKey,
   type Dict,
   type Glossary,
@@ -81,14 +81,14 @@ function ruby(text: string, p: string) {
     .join('')
 }
 function speech(path: string, content: string, cls: string) {
-  return player.media.has(path.normalize())
+  return playable(path)
     ? `<button class="${cls}" data-audio="${path}"><span>${cls === 'exp' ? content.replace(/<ruby>(?:(?!<ruby>).)*$/, '<span class="tail">$&' + speaker + '</span>') + '</span>' : content + '</span>' + speaker}</button>`
     : `<div class="${cls}"><span>${content}</span></div>`
 }
 const wordAudio = (word: string, p: string) => 'audio/word/' + wordKey(word, p) + '.mp3'
-const expAudio = (what: string, reading: string, text: string) =>
-  'audio/exp/' + expKey(what, reading, text) + '.mp3'
-const recorded = (paths: string[]) => paths.filter((x) => player.media.has(x.normalize())).join(' ')
+const explanations=new Map<string,string>()
+const playable=(path:string)=>path.startsWith('tts:')||player.media.has(path.normalize())
+const recorded = (paths: string[]) => paths.filter(playable).join(' ')
 /** 一个词的意思：文字、注音、录音。 */
 function meaning(word: string, p: string) {
   const found = glossary[glossKey(word, p)]
@@ -96,7 +96,7 @@ function meaning(word: string, p: string) {
     found && {
       text: found[0],
       html: ruby(...found),
-      audio: expAudio(word, p.trim().replaceAll(' ', '-'), found[0]),
+      audio: explanations.get(glossKey(word,p))!,
     }
   )
 }
@@ -181,7 +181,7 @@ function detail() {
   return `<div class="hero"><button class="grid" data-read><span>${char}</span></button><div class="picture">${pic ? `<button data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}<button class="py" data-key="${key}"><span>${paint(key)}</span>${player.media.has(syllablePath(key)) ? speaker : ''}</button>${readings.length ? `<div class="readings">${readings.map((k) => `<button class="py" data-open="${k}" data-letter="${char}">${paint(k)}</button>`).join('')}</div>` : ''}</div></div>
  <div class="rail"><div class="letters">${letters(all)}</div>${more ? `<button id="more">${more}</button>` : ''}</div>
  <div class="words">${shownWords.map(([word, p]) => term(word, p)).join('')}</div>
- <div class="exps">${speech(expAudio(char, key, e), ruby(e, ep), 'exp')}${shownWords
+ <div class="exps">${speech(explanations.get(char+'|'+key)!, ruby(e, ep), 'exp')}${shownWords
    .map(([word, p]) => {
      const m = meaning(word, p)
      return m ? speech(m.audio, m.html, 'exp').replace('class="exp"', 'class="exp" inert') : ''
@@ -218,7 +218,7 @@ const story = () => {
   const entry = dict.entries[char + '|' + key]
   if (!entry) return ''
   const { w, e, ep, pic } = entry
-  return `<div class="about"><button class="grid" data-read><span>${char}</span></button>${speech(expAudio(char, key, e), ruby(e, ep), 'exp')}${pic ? `<button class="photo" data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}</div>
+  return `<div class="about"><button class="grid" data-read><span>${char}</span></button>${speech(explanations.get(char+'|'+key)!, ruby(e, ep), 'exp')}${pic ? `<button class="photo" data-read><img alt="${char}" src="${root}pics/${pic}.webp"></button>` : ''}</div>
  <div class="terms">${w
    .map(([word, p]) => {
      const m = meaning(word, p),
@@ -569,6 +569,7 @@ async function loadGlossary() {
   fetching = true
   try {
     glossary = await (await firstFetch('data/words.json')).json()
+    for(const id of Object.keys(glossary)) explanations.set(id, 'tts:'+explanations.size)
   } catch (e) {
     console.error(e)
     fetching = false
@@ -947,6 +948,7 @@ async function init() {
         ['dict', 'audio'].map(async (name) => (await firstFetch('data/' + name + '.json')).json()),
       )
       dict = data
+      for(const id of Object.keys(dict.entries)) explanations.set(id, "tts:"+explanations.size)
       player.media = new Set(media)
       bases = new Set(Object.keys(dict.syllables).map(base))
       words = wordIndex(dict)
@@ -971,6 +973,7 @@ async function init() {
     say(copy.failed)
     hint.insertAdjacentHTML('beforeend', '<button data-download>' + copy.retry + '</button>')
   } finally {
+    if(dict) warmVoice()
     clearTimeout(timer)
   }
 }
