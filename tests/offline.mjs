@@ -1,4 +1,3 @@
-import { still } from './still.mjs'
 // 用真实 HTTP 服务切换 sw.js，避免路由模拟绕过浏览器自己的更新检查。
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'

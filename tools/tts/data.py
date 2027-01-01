@@ -16,20 +16,21 @@ def prepare(record):
     from pypinyin.contrib.tone_convert import to_tone3
     key,text,reading=record
     py=reading.split()
-    if '囤松果' in text:
-        py[text.index('囤松果')]='tún'
     return text+'\t'+' '.join(to_tone3(p,neutral_tone_with_five=True) if p.isalpha() else p for p in py)+'\n'
 
-def split(d):
+def split(d, valid=None):
  n=sum(x>=34 for x in d)
  if n<16:return d
- cuts=[(abs(2*sum(x>=34 for x in d[:i])-n)+(0 if x>=7 else 5 if x==6 else 9),i) for i,x in enumerate(d) if 5<=x<=10 and 4<=sum(x>=34 for x in d[:i])<=n-4]
+ allowed = set(valid) if valid is not None else None
+ cuts=[(abs(2*sum(x>=34 for x in d[:i])-n)+(0 if x>=7 else 5 if x==6 else 9),i) for i,x in enumerate(d) if 5<=x<=10 and (allowed is None or i in allowed) and 4<=sum(x>=34 for x in d[:i])<=n-4]
  if not cuts:return d
  i=min(cuts)[1]
- return d[:i]+bytes([max(7,d[i]),0])+d[i+1:]
+ # 标点处保留原标点（有长停顿和收尾语气），非标点处用 #1（短停顿、语气不收尾）
+ mark = d[i] if d[i] >= 7 else 5
+ return d[:i]+bytes([mark,0])+d[i+1:]
 
-def adjust(raw_row, stage):
-    d = split(raw_row)
+def adjust(raw_row, stage, valid=None):
+    d = split(raw_row, valid)
     if stage == 1: return d.replace(b'\x05', b'').replace(b'\x06', b'\x05')
     if stage == 2: return d.replace(b'\x05', b'\x06')
     if stage == 3: return d.replace(b'\x07', b'\x06').replace(b'\x05', b'')
@@ -49,8 +50,11 @@ def pack(records,raw):
     for key,text,py in records:
         size=raw[pos]
         raw_row=raw[pos+1:pos+1+size]
-        d=adjust(raw_row, fixes.get(key, 0))
         pos+=1+size
+        csize=raw[pos]
+        valid=raw[pos+1:pos+1+csize]
+        pos+=1+csize
+        d=adjust(raw_row, fixes.get(key, 0), valid)
         assert sum(x>=34 for x in d)==sum(c.isalpha() for c in text), key
         result.append(len(d))
         result.extend(d)

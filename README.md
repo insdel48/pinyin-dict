@@ -77,7 +77,7 @@ uv pip install --target tools/voice/.deps pypinyin==0.55.0
 
 ## 重建解释读音
 
-字义和词义共用本站的合成器和素清音色，合计约 5.47 MB，读音数据约 0.88 MB。整站构建约 81 MB。点解释时喇叭会在准备期间闪动，声音好了自动读，点别处取消。下载失败后再点即可重试。
+字义和词义共用本站的合成器和素清音色，合计约 5.47 MB，读音数据约 0.84 MB。整站构建约 81 MB。点解释时喇叭会在准备期间闪动，声音好了自动读，点别处取消。下载失败后再点即可重试。
 
 发布文件已入库。改解释、注音或条目顺序后，用 Rust、Python 和 [mili-tts v0.3.1](https://github.com/kevinzhow/mili-tts/tree/v0.3.1) 重建。把[对应版本的权重](https://huggingface.co/kevinzhow/mili-tts/tree/v0.3.1)中的 mili-yomi-zh-q4_1.gguf 放在 .work 下。以下命令在项目根目录运行。
 

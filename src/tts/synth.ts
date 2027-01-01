@@ -20,7 +20,10 @@ export function* synth(voice: Voice, row: Uint8Array) {
     while (end > start && Math.abs(pcm[end-1]) < 0.006) end--
     start = Math.max(0, start - 600)
     end = Math.min(pcm.length, end + 720)
-    const audio = new Float32Array(end-start+(part === parts[0] && cut >= 0 ? 8000 : 2700))
+    const isFirstSplit = part === parts[0] && cut >= 0
+    const longPause = isFirstSplit && cut > 0 && row[cut - 1] >= 7 && row[cut - 1] <= 10
+    // 逗号等标点处用长停顿（8000），非标点切分处用约 100 ms 短停顿（1100 + 前后保留 1320 ≈ 100 ms）
+    const audio = new Float32Array(end - start + (longPause ? 8000 : isFirstSplit ? 1100 : 2700))
     // 轻提清辅音，增益随频率平缓上升，高频约 +2.5 dB。
     let low = 0
     for (let i=start;i<end;i++){

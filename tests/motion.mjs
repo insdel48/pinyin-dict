@@ -1,4 +1,3 @@
-import { still } from './still.mjs'
 // 动效的规矩：能打断、不残留、不移动版面、正在读的看得见、减少动态效果时不移动。
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
