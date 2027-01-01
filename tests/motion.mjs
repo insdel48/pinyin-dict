@@ -263,22 +263,22 @@ try {
   }
   await page.setViewportSize({ width: 1152, height: 620 })
 
-  // 网慢，字典还没到就点了：不能没反应，到了要照着做。
-  {
+  // 网慢，程序或字典还没到就点了：不能没反应，到了要照着做。
+  for (const late of ['**/assets/index-*.js', '**/data/dict.json']) {
     const slow = await browser.newPage({ viewport: { width: 1152, height: 620 }, serviceWorkers: 'block' })
     slow.on('pageerror', (e) => errors.push(e.message))
     await slow.route('https://**', (r) => r.abort())
     let release
     const gate = new Promise((done) => (release = done))
-    await slow.route('**/data/dict.json', async (r) => {
+    await slow.route(late, async (r) => {
       await gate
       await r.continue()
     })
-    await slow.goto(url)
+    await slow.goto(url, { waitUntil: 'commit' })
     await slow.click('#write')
     release()
     await slow.waitForSelector('body.write', { timeout: 5000 }).catch(() => {
-      throw new Error('字典没到时点的「写一写」丢了：点击处理里要先记进 early')
+      throw new Error(late + ' 没到时点的「写一写」丢了：index.html 的按钮要先记 data-early')
     })
     await slow.close()
   }
