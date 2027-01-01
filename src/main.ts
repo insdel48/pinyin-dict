@@ -823,8 +823,6 @@ document.addEventListener('pointerdown', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && active) cancel()
 })
-// 字典还没到就点了的，先记下，到了再点。
-let early: HTMLElement | undefined
 document.addEventListener('click', (e) => {
   const at = e.target as Element
   // 首页那一整条都能点，不只是小话筒。
@@ -838,10 +836,7 @@ document.addEventListener('click', (e) => {
   }
   if (b === mic) return void record()
   cancel()
-  if (!dict) {
-    early = b
-    return
-  }
+  if (!dict) return
   const d = b.dataset
   if (b === back && (shown === 'more' || shown === 'versus')) {
     goHome()
@@ -972,7 +967,8 @@ async function init() {
       bases = new Set(Object.keys(dict.syllables).map(base))
       words = wordIndex(dict)
       render()
-      early?.click()
+      // 程序和字典还没到就点了的，index.html 里先记下，到了再点。
+      $('[data-early]')?.click()
       requestAnimationFrame(() => requestAnimationFrame(() => void prepareWriting()))
     }
     await load(
