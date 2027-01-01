@@ -904,10 +904,10 @@ main {
 :is(.word, .exp, .term, .wordpage [data-audio]).playing {
   background: color-mix(in srgb, var(--sun) 32%, var(--paper));
 }
-:is(.playing, #compare[aria-pressed='true']) .wave {
+:is(.playing, [aria-busy="true"], #compare[aria-pressed='true']) .wave {
   animation: wave var(--pulse) linear infinite;
 }
-:is(.playing, #compare[aria-pressed='true']) .wave + .wave {
+:is(.playing, [aria-busy="true"], #compare[aria-pressed='true']) .wave + .wave {
   animation-delay: calc(var(--pulse) / 5);
 }
 @keyframes wave {

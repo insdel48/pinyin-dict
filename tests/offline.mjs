@@ -26,6 +26,7 @@ const types = {
   '.mp3': 'audio/mpeg',
   '.webp': 'image/webp',
 }
+let holdVoice,failVoice=false
 let disconnected = false,
   script = built,
   delay = false,
@@ -51,6 +52,10 @@ const server = createServer(async (req, res) => {
     return
   }
   requests.push(p)
+  if(p==='tts/trunk.gguf'){
+    await holdVoice
+    if(failVoice){res.writeHead(503).end();return}
+  }
   if (delay && p === 'data/dict.json') await sleep(5000)
   if (optional(p)) {
     running++
@@ -143,6 +148,60 @@ try {
   requests.length = 0
   console.log('直达字页未闪首页，首次接管自动隔离一次，识别就绪前未预取读音')
 
+  const delayed = await session()
+  const waiting=await delayed.newPage()
+  await waiting.addInitScript(()=>{
+    window.starts=[]
+    window.Worker=class extends Worker{
+      constructor(...args){
+        super(...args)
+        this.addEventListener('message',({data})=>{if(data.failed)window.voiceFailed=true})
+      }
+    }
+    window.syntheses=0
+    const post=Worker.prototype.postMessage
+    Worker.prototype.postMessage=function(data,...args){
+      if(typeof data.id==='number'&&Object.keys(data).length===1)window.syntheses++
+      return post.call(this,data,...args)
+    }
+    const start=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(...args){
+      this.addEventListener('ended',()=>this.finished=true)
+      window.starts.push(this)
+      return start.apply(this,args)
+    }
+  })
+  let release
+  holdVoice=new Promise(ok=>{release=ok})
+  await waiting.goto(url+'#/shi1/师')
+  await waiting.waitForFunction(()=>crossOriginIsolated&&!document.querySelector('#mic').disabled)
+  await still(waiting)
+  const exp='main .exp:not([inert])'
+  await waiting.click(exp)
+  await waiting.waitForSelector(exp+'[aria-busy=true]')
+  await waiting.click('main .grid')
+  assert.equal(await waiting.locator(exp+'[aria-busy]').count(),0)
+  failVoice=true
+  release()
+  await waiting.waitForFunction(()=>window.voiceFailed)
+  assert.equal(await waiting.evaluate(()=>starts.length),0)
+  failVoice=false
+  holdVoice=new Promise(ok=>{release=ok})
+  await waiting.click(exp)
+  await waiting.waitForSelector(exp+'[aria-busy=true]')
+  await until(()=>requests.filter(x=>x==='tts/trunk.gguf').length>=2)
+  release()
+  await waiting.waitForSelector(exp+'.playing')
+  await waiting.click('main .grid')
+  await waiting.waitForFunction(()=>starts.every(s=>s.finished))
+  assert.equal(await waiting.locator(exp+'.playing').count(),0)
+  await waiting.click(exp)
+  await waiting.waitForSelector(exp+'.playing')
+  assert.equal(await waiting.evaluate(()=>window.syntheses),1)
+  await delayed.close()
+  await until(()=>held.size===0)
+  requests.length=0
+  console.log('等待、取消、下载失败重试、切换和重复点读通过')
   const ctx = await session()
   let page = await ctx.newPage()
   delay = true
@@ -168,6 +227,11 @@ try {
     'activated',
   )
   console.log('字典延迟 5 秒，首屏位置稳定，四项预加载各一次；读音挂起仍已激活')
+  await page.waitForFunction(async () => {
+    const voice = (await (await caches.open('speech-sha256')).keys()).filter((r) => /\/tts\//.test(r.url))
+    const shell = (await caches.keys()).find((n) => /^pinyin-[0-9a-f]{16}$/.test(n))
+    return voice.length === 3 && !!shell && !!(await (await caches.open(shell)).match('data/speech.bin'))
+  })
   delay = false
   await page.close()
   await until(() => !held.size)
@@ -181,6 +245,29 @@ try {
   await page.click('#mic')
   await page.waitForURL('**/#/shi1/*', { timeout: 9000 })
   assert.equal(await page.innerText('.grid'), '师')
+  await still(page)
+  await page.evaluate(()=>{
+    window.seconds=0
+    const start=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(...args){
+      window.seconds+=this.buffer.duration
+      const meter=this.context.createAnalyser()
+      this.connect(meter)
+      const pcm=new Float32Array(meter.fftSize)
+      function measure(){
+        meter.getFloatTimeDomainData(pcm)
+        if(pcm.some(v=>Math.abs(v)>.05))window.audible=true
+        else requestAnimationFrame(measure)
+      }
+      measure()
+      return start.apply(this,args)
+    }
+  })
+  await page.click(exp)
+  await page.waitForFunction(()=>window.audible&&window.seconds>3)
+  assert(await page.evaluate(()=>window.seconds<18))
+  console.log('断网重开能读解释，捕获到真实非静音信号')
+  console.log('新页面断网打开，已隔离并识别 shī')
   await page.click('#home')
   await page.click('#write')
   await still(page)
@@ -215,11 +302,78 @@ try {
   await page.evaluate(() => navigator.serviceWorker.controller.postMessage('pause'))
   await until(() => held.size === 0)
   requests.length = 0
+  const word='audio/word/老师-lǎo-shī.mp3'
+  await page.evaluate(async path=>{
+    await (await fetch(path)).arrayBuffer()
+    await (await caches.open('pinyin-media')).put('audio/exp/old.mp3',new Response('old'))
+    const voiceCache=await caches.open('speech-sha256')
+    await voiceCache.put(new URL('tts/trunk.gguf?sha256=old',location.href).href,new Response('old'))
+    await voiceCache.put(new URL('data/speech.bin?sha256=old',location.href).href,new Response('old'))
+  },word)
+  requests.length=0
   await update(page, 'd')
+  await page.waitForFunction(()=>navigator.serviceWorker.controller.state==='activated')
   await until(() => held.size === 2)
   assert(!requests.some((p) => partial.includes(p)))
   assert.deepEqual(await media(page), partial)
+  assert.deepEqual(await page.evaluate(async path=>{
+    const cache=await caches.open('pinyin-media')
+    return [!!await cache.match(path),!!await cache.match('audio/exp/old.mp3')]
+  },word),[true,false])
+  assert(!requests.some(x=>x===word||x.startsWith('tts/')||x==='data/speech.bin'))
   await page.close()
+  await until(() => held.size === 0)
+  // 更新后立刻断网重开：壳缓存自带 speech.bin，点词语在播词录音前同步唤醒 AudioContext 并连播解释，同时清理旧哈希缓存。
+  disconnected = true
+  await ctx.setOffline(true)
+  page = await ctx.newPage()
+  await page.addInitScript(() => {
+    window.events = []
+    const OrigCtx = window.AudioContext
+    window.AudioContext = class extends OrigCtx {
+      constructor(...args) {
+        super(...args)
+        window.events.push('ctx')
+      }
+    }
+    const origPlay = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function (...args) {
+      window.events.push('audio')
+      return origPlay.apply(this, args)
+    }
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.events.push('tts')
+      const meter = this.context.createAnalyser()
+      this.connect(meter)
+      const pcm = new Float32Array(meter.fftSize)
+      function measure() {
+        meter.getFloatTimeDomainData(pcm)
+        if (pcm.some((v) => Math.abs(v) > 0.05)) window.audible = true
+        else requestAnimationFrame(measure)
+      }
+      measure()
+      return start.apply(this, args)
+    }
+  })
+  assert((await page.goto(url + '#/shi1/师')).fromServiceWorker())
+  await page.waitForSelector('.word[data-audio*="tts:"]')
+  await still(page)
+  await page.click('.word[data-audio*="tts:"]')
+  await page.waitForFunction(() => window.audible && window.events.includes('tts'))
+  const events = await page.evaluate(() => window.events)
+  assert(events.indexOf('ctx') >= 0 && events.indexOf('ctx') < events.indexOf('audio'), String(events))
+  assert(events.indexOf('audio') < events.indexOf('tts'), String(events))
+  const stale = await page.evaluate(async () =>
+    (await (await caches.open('speech-sha256')).keys())
+      .map((r) => r.url)
+      .filter((u) => u.includes('sha256=old')),
+  )
+  assert.deepEqual(stale, [])
+  console.log('更新后断网点词语同步唤醒并连播解释，旧哈希已清理')
+  await page.close()
+  await ctx.setOffline(false)
+  disconnected = false
   await until(() => held.size === 0)
   requests.length = 0
   limit = Infinity

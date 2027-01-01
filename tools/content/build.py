@@ -48,7 +48,10 @@ def override(s, result, shortest=1):
             continue
         at = s.find(phrase)
         while at >= 0:
-            result[at:at+len(phrase)] = value.split()
+            if not (len(phrase) == 2 and phrase[0] != phrase[1]
+                    and at > 0 and s[at - 1] == phrase[0]
+                    and at + 2 < len(s) and s[at + 2] == phrase[1]):
+                result[at:at+len(phrase)] = value.split()
             at = s.find(phrase, at+len(phrase))
 
 OVERRIDES = {

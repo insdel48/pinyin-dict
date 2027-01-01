@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 
 const files: Record<string, string> = {}
 if (!existsSync('public/data/dict.json')) {
+  files['data/speech.bin']='tests/fixtures/speech.bin'
   files['data/dict.json'] = 'tests/fixtures/dict.json'
   for (const f of readdirSync('tests/fixtures/syllables'))
     files['audio/syl/' + f] = 'tests/fixtures/syllables/' + f
@@ -21,7 +22,7 @@ function list(dir: string) {
 const media = [
   ...new Set(
     [...list('public'), ...Object.keys(files)]
-      .filter((f) => /^audio\/(syl|word|exp)\/.+\.mp3$/.test(f))
+      .filter((f) => /^audio\/(syl|word)\/.+\.mp3$/.test(f))
       .map((f) => f.normalize()),
   ),
 ].sort()
@@ -31,6 +32,13 @@ if (!process.env.VITEST) {
 }
 export default defineConfig({
   base: '/pinyin-dict/',
+  define: {
+    __VOICE_FILES__: JSON.stringify(Object.fromEntries(
+      ['tts/voice.wasm','tts/trunk.gguf','tts/suqing.gguf'].map(path=>[
+        path, createHash('sha256').update(readFileSync(files[path]??'public/'+path)).digest('hex')
+      ])
+    )),
+  },
   resolve: {
     conditions: ['onnxruntime-web-use-extern-wasm', 'module', 'browser', 'development|production'],
     alias: process.env.VITEST
@@ -69,7 +77,9 @@ export default defineConfig({
               ? 'application/json'
               : file.endsWith('mp3')
                 ? 'audio/mpeg'
-                : 'image/webp',
+                : file.endsWith('bin')
+                  ? 'application/octet-stream'
+                  : 'image/webp',
           )
           res.end(readFileSync(file))
         })
