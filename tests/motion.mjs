@@ -263,6 +263,26 @@ try {
   }
   await page.setViewportSize({ width: 1152, height: 620 })
 
+  // 网慢，字典还没到就点了：不能没反应，到了要照着做。
+  {
+    const slow = await browser.newPage({ viewport: { width: 1152, height: 620 }, serviceWorkers: 'block' })
+    slow.on('pageerror', (e) => errors.push(e.message))
+    await slow.route('https://**', (r) => r.abort())
+    let release
+    const gate = new Promise((done) => (release = done))
+    await slow.route('**/data/dict.json', async (r) => {
+      await gate
+      await r.continue()
+    })
+    await slow.goto(url)
+    await slow.click('#write')
+    release()
+    await slow.waitForSelector('body.write', { timeout: 5000 }).catch(() => {
+      throw new Error('字典没到时点的「写一写」丢了：点击处理里要先记进 early')
+    })
+    await slow.close()
+  }
+
   // 词语的意思晚到：收音的提示、滚到的位置、选中的词都不动；断网没取到，联网再取。
   {
     const slow = await browser.newPage({ viewport: { width: 1152, height: 620 }, serviceWorkers: 'block' })
