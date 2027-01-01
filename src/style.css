@@ -134,6 +134,9 @@ button:focus-visible {
 }
 /* 能点的都像一块积木，有厚度，按下去会陷。 */
 :where(
+  #write,
+  .writing button,
+  .matches button,
   #home,
   #back,
   #compare,
@@ -158,6 +161,9 @@ button:focus-visible {
   box-shadow: 0 5px 0 var(--side);
 }
 :where(
+    #write,
+    .writing button,
+    .matches button,
     #home,
     #back,
     #compare,
@@ -413,8 +419,34 @@ header {
   inset: 8px 0 auto;
   width: max-content;
   height: 84px;
-  padding: 0 34px 0 10px;
+  padding: 0;
   display: flex;
+  gap: 16px;
+}
+#speak {
+  display: contents;
+}
+#write,
+.write #dock {
+  display: none;
+}
+.home #write {
+  display: flex;
+  height: 100%;
+  padding: 0 30px;
+  gap: 12px;
+  border-radius: 42px;
+  font: 30px Wen;
+  white-space: nowrap;
+}
+#write svg {
+  width: 1.24em;
+}
+.home #speak {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 34px 0 10px;
   gap: 20px;
   border-radius: 42px;
   background: var(--paper);
@@ -1429,15 +1461,23 @@ dialog h2 {
     font-size: 17px;
   }
   .home #hint {
-    font-size: 26px;
+    font-size: clamp(16px, 5.3vw, 26px);
+  }
+  .home #write {
+    font-size: clamp(16px, 5.3vw, 24px);
+    gap: 4px;
+    padding: 0 2.6vw;
   }
   .home #dock {
     --diameter: 56px;
     inset-block-start: 8px;
     height: 56px;
+    gap: 8px;
+  }
+  .home #speak {
     box-shadow: 0 3px 0 var(--edge);
     gap: 14px;
-    padding: 0 14px 0 4px;
+    padding: 0 2.6vw 0 4px;
   }
   #dock {
     column-gap: 14px;
@@ -1801,5 +1841,115 @@ dialog h2 {
   .listening #mic:after {
     scale: 1.1;
     opacity: calc(0.4 + var(--level, 0) * 0.6);
+  }
+}
+
+/* 写一写 */
+.write > main {
+  --room: calc(100dvh - var(--header) - var(--safe) - 22px);
+  --pad: min(calc(var(--room) - 68px - var(--gap)), 52vw, 760px);
+  height: var(--room);
+  grid-template-columns: var(--pad) 1fr;
+  gap: clamp(24px, 4vw, 64px);
+  align-items: center;
+  touch-action: none;
+}
+.writing {
+  display: grid;
+  justify-items: center;
+  gap: calc(6px + var(--gap));
+}
+.pad {
+  width: var(--pad);
+  aspect-ratio: 1;
+  stroke: var(--grid);
+  stroke-width: 5;
+  fill: none;
+  touch-action: none;
+  cursor: crosshair;
+}
+.pad path {
+  stroke-width: 3;
+}
+.writing div {
+  display: flex;
+  gap: var(--gap);
+  width: var(--pad);
+}
+.writing button {
+  flex: 1;
+  font: 26px Wen;
+}
+.writing button:disabled {
+  opacity: 0.48;
+}
+.matches {
+  font: clamp(24px, 3vw, 38px) Wen;
+  text-align: center;
+  color: var(--muted);
+  container-type: inline-size;
+}
+.matches:has(button) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, 1fr);
+  gap: calc(var(--gap) + 4px) var(--gap);
+  height: min(100%, 620px);
+}
+.matches button {
+  color: var(--ink);
+  flex-direction: column;
+  font: min(15cqw, 10dvh, 86px)/1.1 Wen;
+}
+.matches button:first-child {
+  grid-column: span 2;
+  font-size: min(21cqw, 14dvh, 116px);
+  background: var(--soft);
+}
+.matches .py {
+  font-size: min(4.5cqw, 4dvh, 30px);
+}
+#back[aria-label]:before {
+  margin: 0;
+  font-size: 36px;
+}
+@media (orientation: portrait), (max-width: 600px) {
+  .write > main {
+    --pad: min(100vw - 2 * var(--gutter), var(--room) - 33dvh - 72px, 740px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: calc(var(--gap) + 8px);
+  }
+  .matches:has(button) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, 1fr);
+    height: min(100%, 390px);
+  }
+  .matches button {
+    font-size: min(13cqw, 7.3dvh);
+  }
+  .matches button:first-child {
+    grid-column: auto;
+    font-size: min(16cqw, 8dvh);
+  }
+  .matches .py {
+    font-size: min(4.2cqw, 3dvh);
+  }
+  .writing button {
+    font-size: 22px;
+  }
+}
+@media (max-width: 900px) {
+  .home .brand {
+    display: none;
+  }
+  .home #hint:has(.percent),
+  .home #hint:has(button) {
+    font-size: clamp(14px, 3.7vw, 22px);
+  }
+  .home #hint button {
+    font-size: 16px;
+    padding: 0 4px;
+    margin: 0;
   }
 }

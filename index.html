@@ -53,20 +53,34 @@
     <main></main>
     <section id="dock">
       <button id="mine" hidden></button>
-      <button id="mic" disabled style="--progress: 0%">
+      <div id="speak">
+        <button id="mic" disabled style="--progress: 0%">
+          <svg
+            viewBox="0 0 64 64"
+            width="56%"
+            stroke="currentColor"
+            stroke-width="5"
+            fill="none"
+            stroke-linecap="round"
+          >
+            <rect x="22" y="5" width="20" height="35" rx="10" fill="currentColor" />
+            <path d="M13 29a19 19 0 0 0 38 0M32 48v10m-10 0h20" />
+          </svg>
+        </button>
+        <div id="hint" role="status"><span class="prompt">{{prompt}}</span></div>
+      </div>
+      <button id="write" onclick="this.dataset.early = ''">
         <svg
-          viewBox="0 0 64 64"
-          width="56%"
-          stroke="currentColor"
-          stroke-width="5"
+          viewBox="0 0 48 48"
+          aria-hidden="true"
           fill="none"
-          stroke-linecap="round"
+          stroke="currentColor"
+          stroke-width="3.5"
+          stroke-linejoin="round"
         >
-          <rect x="22" y="5" width="20" height="35" rx="10" fill="currentColor" />
-          <path d="M13 29a19 19 0 0 0 38 0M32 48v10m-10 0h20" />
-        </svg>
+          <path d="M6 42l3-12L33 6q3-3 6 0l3 3q3 3 0 6L18 39zM9 30l9 9M28 11l9 9" />
+        </svg>{{write}}
       </button>
-      <div id="hint" role="status"><span class="prompt">{{prompt}}</span></div>
       <script>
         setTimeout(() => {
           const el = document.querySelector('#hint')

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { readFileSync } from 'node:fs'
 import { files } from './model-cache.mjs'
+import { draw, ten, big, lion, first as firstMatch, still } from './pen.mjs'
 import { voice } from './voice.mjs'
 const dict = JSON.parse(readFileSync('dist/data/dict.json'))
 const most = Object.keys(dict.syllables).sort(
@@ -339,14 +340,7 @@ try {
   await page.click('#mic')
   await page.waitForSelector('#others [aria-pressed=true]')
   await page.waitForFunction(() => !document.querySelector('.ghost'))
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => {})),
-    ),
-  )
+  await still(page)
   assert.deepEqual(await page.evaluate(checkLayout), [])
   for (const k of ['si1', 'shi1']) {
     const candidate = '#others [data-open="' + k + '"]'
@@ -392,6 +386,42 @@ try {
   await shot('denied')
   await page.keyboard.press('Escape')
   await page.close()
+  const pen = await context.newPage()
+  pen.on('pageerror', (e) => errors.push(e.message))
+  await pen.goto(url)
+  await pen.waitForSelector('#mic:enabled')
+  await pen.click('#write')
+  await still(pen)
+  assert(await pen.isHidden('#mic'))
+  for (const [lines, letter, k] of [
+    [ten, '十', 'shi2'],
+    [big, '大', 'da4'],
+    [lion, '狮', 'shi1'],
+  ]) {
+    await draw(pen, lines)
+    await firstMatch(pen, letter)
+    const points = () =>
+      pen.locator('body > main polyline').evaluateAll((els) =>
+        els.map((el) => Array.from(el.points, ({ x, y }) => [x, y])),
+      )
+    const before = await points()
+    await pen.evaluate(() => (window.played = []))
+    await pen.click('.matches button:first-child')
+    await pen.waitForFunction((path) => window.played.includes(path), 'syl/' + k + '.mp3')
+    assert.equal(await pen.innerText('body > main .grid'), letter)
+    await pen.click('#back')
+    await pen.waitForSelector('body.write')
+    await still(pen)
+    assert.deepEqual(await points(), before)
+    await pen.click('[data-undo]')
+    assert.deepEqual(await points(), before.slice(0, -1))
+    await pen.click('[data-clear]')
+    assert.deepEqual(await points(), [])
+    assert.equal(await pen.innerText('.matches'), '照着书上的字写')
+  }
+  await pen.goBack()
+  await pen.waitForSelector('body.home')
+  await pen.close()
   const failures = []
   const sizes = [
     [1152, 720],
@@ -461,15 +491,8 @@ try {
           },
           { home, vs },
         )
-        await page.evaluate(async () => {
-          await document.fonts.ready
-          await Promise.all(
-            document
-              .getAnimations()
-              .filter((a) => a.effect.getComputedTiming().iterations !== Infinity)
-              .map((a) => a.finished.catch(() => {})),
-          )
-        })
+        await page.evaluate(() => document.fonts.ready)
+        await still(page)
         if (dict.syllables[path]?.c.length)
           assert.equal(await page.innerText('.grid'), dict.syllables[path].c[0])
         if (name === 'word') {

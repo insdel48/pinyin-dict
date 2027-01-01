@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, extname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { files } from './model-cache.mjs'
+import { draw, ten, first, still } from './pen.mjs'
 import { voice } from './voice.mjs'
 
 const built = readFileSync('dist/sw.js', 'utf8')
@@ -268,6 +269,13 @@ try {
   assert(await page.evaluate(()=>window.seconds<18))
   console.log('断网重开能读解释，捕获到真实非静音信号')
   console.log('新页面断网打开，已隔离并识别 shī')
+  await page.click('#home')
+  await page.click('#write')
+  await still(page)
+  await draw(page, ten)
+  await first(page, '十')
+  assert(await page.evaluate(async () => !!(await caches.match(new URL('data/strokes.bin', location.href)))))
+  console.log('新页面断网打开，已隔离并识别 shī、手写十')
   await page.close()
   await ctx.setOffline(false)
   disconnected = false

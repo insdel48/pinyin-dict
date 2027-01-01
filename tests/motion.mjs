@@ -4,6 +4,7 @@ import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { files } from './model-cache.mjs'
+import { draw, ten, first, still } from './pen.mjs'
 import { voice } from './voice.mjs'
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = server.resolvedUrls.local[0]
@@ -88,6 +89,28 @@ const listenToPlays = (page) =>
   })
 try {
   const page = await open()
+  assert.deepEqual(
+    await rush(page, [
+      ['#write', 65],
+      ['#home', 65],
+      ['#write', 65],
+    ]),
+    [],
+  )
+  await still(page)
+  await draw(page, ten)
+  await first(page, '十')
+  assert.deepEqual(
+    await rush(page, [
+      ['.matches button', 80],
+      ['#back', 140],
+      ['[data-clear]', 60],
+      ['#home', 80],
+    ]),
+    [],
+  )
+  await still(page)
+  assert.equal(await page.locator('.ghost,.pad,.matches').count(), 0)
   // 按下时键帽下沉，松开后回到原位。
   const button = page.locator('[data-head="sh"]')
   const start = await button.boundingBox()
@@ -240,6 +263,26 @@ try {
     )
   }
   await page.setViewportSize({ width: 1152, height: 620 })
+
+  // 网慢，程序或字典还没到就点了：不能没反应，到了要照着做。
+  for (const late of ['**/assets/index-*.js', '**/data/dict.json']) {
+    const slow = await browser.newPage({ viewport: { width: 1152, height: 620 }, serviceWorkers: 'block' })
+    slow.on('pageerror', (e) => errors.push(e.message))
+    await slow.route('https://**', (r) => r.abort())
+    let release
+    const gate = new Promise((done) => (release = done))
+    await slow.route(late, async (r) => {
+      await gate
+      await r.continue()
+    })
+    await slow.goto(url, { waitUntil: 'commit' })
+    await slow.click('#write')
+    release()
+    await slow.waitForSelector('body.write', { timeout: 5000 }).catch(() => {
+      throw new Error(late + ' 没到时点的「写一写」丢了：index.html 的按钮要先记 data-early')
+    })
+    await slow.close()
+  }
 
   // 词语的意思晚到：收音的提示、滚到的位置、选中的词都不动；断网没取到，联网再取。
   {

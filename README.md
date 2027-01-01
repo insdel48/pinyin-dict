@@ -2,6 +2,7 @@
 
 给刚学拼音的孩子用。点首页上方的「点一下，读拼音」，看到「我在听」就可以读。可以读一个音、一个词，也可以把声母、介音、韵母和拼好的音连起来读，比如「x—i—ang—xiang」。也能直接点首页的声母和韵母，先点哪个都行，再选下方的声调。
 
+- 碰到不会读的字，点「写一写」，用手指照着书上的字写。每写一笔就会出现相似的字。点一个听读音、看解释，点「‹」回来还能接着写。写错了可以「退一笔」或「重写」。笔迹不上传，装好后断网也能查。
 - 没听准时，点熟悉的字和拼音试听，选完还能换。点「听自己」才会先放刚才的声音，再放标准读音。孩子的声音只供当次回听，不保存、不上传。
 - 点字条换字，点大字或图听读音和第一个词。多音字可以直接换读音，比如从「长短」的 cháng 换到「长大」的 zhǎng。点词听读音、看意思，再点一次回到字的解释。「更多字」里能换声调，看全部字和词。
 - 点相似音可以换到那个音的字页。点「比一比」，横屏左右对照，竖屏上下对照，读到哪边哪边亮。点口型图看舌头怎么动，点大图重听。没有相似音时可以听四声连读，播放中再点一次就停。
@@ -21,7 +22,7 @@ python -m pip install -r tools/content/requirements.txt -r tools/fonts-requireme
 npm run dev
 ```
 
-打开终端显示的地址，路径为 `/pinyin-dict/`。麦克风需要 localhost 或 HTTPS。可直接访问 `#/shi1/狮`、`#/vs/shi1/si/狮`、`#/more/shi1/狮` 和 `#/word/shi1-zi5`。旧地址 `#/spell` 直接打开首页。没有正式字库时，开发和构建使用 `tests/fixtures/` 的小样本。开发服务不注册离线缓存。
+打开终端显示的地址，路径为 `/pinyin-dict/`。麦克风需要 localhost 或 HTTPS。可直接访问 `#/write`、`#/shi1/狮`、`#/vs/shi1/si/狮`、`#/more/shi1/狮` 和 `#/word/shi1-zi5`。旧地址 `#/spell` 直接打开首页。没有正式字库时，开发和构建使用 `tests/fixtures/` 的小样本。开发服务不注册离线缓存。
 
 ```sh
 python tools/content/check.py
@@ -40,9 +41,24 @@ GitHub Actions 在推送和合并请求时执行上述检查，只有 main 推�
 
 1. 在 `tools/content/selection.txt` 对应音节下按常用程度加入汉字，排第一的字会默认选中。多音字分别处理。表外字和要防止漏收的读音也要登记在 `check.py` 的 `REQUIRED_READINGS` 里。新增音节还需更新 `tones.txt` 并补齐 `public/audio/syl/` 的录音。
 2. 在 `tools/content/src/` 的 JSON 文件里添加词条，例如 `"狮|shi1": [["狮子", "海狮"], "草原上的大猫，雄狮脖子上围着一圈蓬蓬的毛。"]`。词语可直接写成 `["狮子", "shī zi"]` 指定读音，给已有的字补词写在 `more-words.json`。每个词的意思写在 `meanings/` 里，键是「词|拼音」，漏写时检查会列出来。核对自动生成的逐字注音，词语例外见 `pronunciation.json`，解释里的多音字规则见 `readings.py`。配图在 `pictures.json` 记录来源，并把对应 WebP 放进 `public/pics/`。
-3. 运行 `python tools/content/build.py` 生成 `public/data/dict.json` 和 `words.json`，按下节重建解释读音，再运行字库检查、补词语录音和构建。格式见[数据约定](docs/数据约定.md)。
+3. 运行 `python tools/content/build.py` 生成 `public/data/dict.json` 和 `words.json`，按「重建解释读音」一节重建读音，字表有增减时还要重建手写字库，再运行字库检查、补词语录音和构建。格式见[数据约定](docs/数据约定.md)。
 
 构建先运行 `tools/fonts.py`，从正式字库和 `src/copy.ts` 收字，附加完整拼音字母和声调。首次从固定版本下载两套字体，核对 SHA-256 后缓存在 `node_modules/.cache/fonts/`。生成 `public/fonts/` 下的 WOFF2 子集，源字体或输出缺字会列出字符和码位并中止。
+
+## 重建手写字库
+
+日常使用无需重建。加字或删字后，准备 [hanzi-writer-data 2.0.1](https://www.npmjs.com/package/hanzi-writer-data/v/2.0.1) 的解压目录，里面应有每个字的 JSON 文件和 `ARPHICPL.TXT`。下面的路径可以换成自己的目录。缺字的拼法见[来源](docs/来源.md)。
+
+```sh
+python tools/strokes.py ../gen/strokes/package
+npm test
+node tests/handwriting.mjs ../gen/strokes/package
+npm run build
+node tests/write-speed.mjs
+node tests/layout.mjs 截图/write
+```
+
+手写测试脚本使用 Node.js 22.18 及以上。第一项手写测试给每个字加上相同规则的随机变化，每次重跑样本相同。轻度改变大小、倾斜、位置、笔画比例和抖动，重度再打乱笔顺、连接和拆开笔画。另测三套乱序样本，分别只连笔、只断笔、每笔倒着写，避免连笔和断笔抵消。单笔字没有别的笔可连。形近字每组依次列出首选命中数、前八命中数、整组同时出现的次数。测速用降速六倍的 Chromium，单独测每次抬笔后的计算时间。最后一项检查布局并保存七套截图。
 
 ## 补词语录音
 
@@ -86,7 +102,7 @@ python tools/tts/check.py .work/listen
 
 首次打开会从 [npmmirror](https://registry.npmmirror.com/onnxruntime-web/1.23.2/files/dist/ort-wasm-simd-threaded.wasm) 下载 ONNX Runtime Web 1.23.2 的 WASM，从[魔搭](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20) 下载版本 `541d04e28be57efc6fdf46a341da09e043a37b52` 的 encoder、decoder、joiner 和词表。采用 chunk 16、left 64，encoder 和 joiner 为 int8。下载地址和 SHA-256 见 `src/asr/files.json`。识别线程校验通过后才写入浏览器 Cache Storage，失败可点「再试一次」。发布包不包含这五个文件。
 
-首次打开时先显示首页，同时加载字库、音频清单和字体，词语的意思随后到。生产版装好界面和字库、下载完识别文件后就能断网重开并识别。音节读音和图片等识别就绪后在后台逐个保存，点读优先，中断后重开或恢复联网会继续补缺。还没存好的图片和读音需要联网。词语只保存听过的录音。解释读音数据随字库在安装时一并预缓存；识别准备结束后，从本站下载解释合成器和音色，按 SHA-256 校验并缓存。保存完即可断网重开，没听过的解释也能读。更新时只取有变化的文件，并自动清除旧版解释录音。
+首次打开时先显示首页，同时加载字库、音频清单和字体，词语的意思和手写笔画随后到。写字板不必等笔画下载完，写好的字会在下载后自动识别。生产版装好界面和字库、下载完识别文件后就能断网重开并识别。音节读音和图片等识别就绪后在后台逐个保存，点读优先，中断后重开或恢复联网会继续补缺。还没存好的图片和读音需要联网。词语只保存听过的录音。解释读音数据随字库在安装时一并预缓存；识别准备结束后，从本站下载解释合成器和音色，按 SHA-256 校验并缓存。保存完即可断网重开，没听过的解释也能读。更新时只取有变化的文件，并自动清除旧版解释录音。
 
 重新打开或切回页面时会检查版本，更新沿用内容未变的文件。首次接管时，支持跨源隔离的浏览器可自动刷新一次以启用多线程。已经交互、正在录音或播放时不会自动刷新，下次打开使用新版。
 
